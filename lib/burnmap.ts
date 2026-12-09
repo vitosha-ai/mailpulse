@@ -84,6 +84,13 @@ export async function syncBurnMap(budgetMs = 240_000): Promise<string> {
   const campaigns = (await listCampaignsWithMeta()).filter(
     (c) => c.status === "ACTIVE" || c.createdAt >= isoDaysAgo(60),
   );
+  // Rotate the starting point per run: with a fixed order, the time budget
+  // always expired before the tail campaigns were reached (observed stuck at
+  // 44/54 on backfill), so their events would never be classified.
+  if (campaigns.length > 1) {
+    const shift = Math.floor(Date.now() / 60_000) % campaigns.length;
+    campaigns.push(...campaigns.splice(0, shift));
+  }
 
   for (const c of campaigns) {
     if (Date.now() - started > budgetMs) {
