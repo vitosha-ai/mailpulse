@@ -395,6 +395,21 @@ function migrate(db: Database.Database) {
     CREATE INDEX IF NOT EXISTS idx_ledger_apollo ON prospect_ledger(apollo_id);
     CREATE INDEX IF NOT EXISTS idx_ledger_channel ON prospect_ledger(channel);
 
+    -- Auto-wake (owner GO 2026-12-08): the cap each box had BEFORE a burn
+    -- pause set it to 0/day. When its domain returns to ACTIVE (21 quiet
+    -- days), the sync restores the box automatically at a gentle re-entry
+    -- cap. restored_at marks the wake; a NULL row is still waiting.
+    CREATE TABLE IF NOT EXISTS paused_boxes (
+      email TEXT PRIMARY KEY,
+      domain TEXT NOT NULL,
+      smartlead_id TEXT,
+      prev_cap INTEGER NOT NULL,
+      paused_at TEXT NOT NULL DEFAULT (datetime('now')),
+      restored_at TEXT,
+      restored_cap INTEGER
+    );
+    CREATE INDEX IF NOT EXISTS idx_paused_domain ON paused_boxes(domain) ;
+
     -- SEO watchdog (lib/seo.ts): rankings for the company site + competitors,
     -- one row per (keyword, domain, check date). position NULL = not in top 100.
     CREATE TABLE IF NOT EXISTS seo_rank_history (

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDb, getSetting } from "@/lib/db";
-import { domainHealthView, refreshDomainHealth, syncBurnMap } from "@/lib/burnmap";
+import { domainHealthView, processWakes, refreshDomainHealth, syncBurnMap } from "@/lib/burnmap";
 import { setMaxEmailsPerDay } from "@/lib/smartlead";
 
 // GET /api/burnmap — domain health table + recent classified events summary.
@@ -31,7 +31,11 @@ export async function GET() {
 //                                        domain to 0/day (verified pattern —
 //                                        how the Spamhaus senders were stopped)
 export async function POST(request: NextRequest) {
-  const body = (await request.json().catch(() => ({}))) as { action?: string; domain?: string };
+  const body = (await request.json().catch(() => ({}))) as {
+    action?: string;
+    domain?: string;
+    boxes?: unknown[];
+  };
   if (body.action === "sync") {
     const msg = await syncBurnMap();
     return NextResponse.json({ ok: true, msg });
@@ -39,12 +43,27 @@ export async function POST(request: NextRequest) {
   if (body.action === "pause-domain" && body.domain) {
     const db = getDb();
     const senders = db
-      .prepare("SELECT email, smartlead_id FROM senders WHERE domain = ? AND smartlead_id IS NOT NULL")
-      .all(body.domain) as { email: string; smartlead_id: string }[];
+      .prepare(
+        "SELECT email, smartlead_id, daily_limit FROM senders WHERE domain = ? AND smartlead_id IS NOT NULL",
+      )
+      .all(body.domain) as { email: string; smartlead_id: string; daily_limit: number | null }[];
+    // Remember each box's cap so auto-wake can restore it when the domain
+    // recovers. A box already waiting (restored_at NULL) keeps its original
+    // prev_cap; a box paused, woken, and paused again gets a fresh row.
+    const remember = db.prepare(
+      `INSERT INTO paused_boxes (email, domain, smartlead_id, prev_cap)
+       VALUES (?, ?, ?, ?)
+       ON CONFLICT(email) DO UPDATE SET
+         domain = excluded.domain, smartlead_id = excluded.smartlead_id,
+         prev_cap = excluded.prev_cap, paused_at = datetime('now'),
+         restored_at = NULL, restored_cap = NULL
+       WHERE paused_boxes.restored_at IS NOT NULL`,
+    );
     let paused = 0;
     const failed: string[] = [];
     for (const s of senders) {
       try {
+        if ((s.daily_limit ?? 0) > 0) remember.run(s.email, body.domain, s.smartlead_id, s.daily_limit);
         await setMaxEmailsPerDay(s.smartlead_id, 0);
         db.prepare("UPDATE senders SET daily_limit = 0 WHERE email = ?").run(s.email);
         paused++;
@@ -54,6 +73,21 @@ export async function POST(request: NextRequest) {
       await new Promise((r) => setTimeout(r, 250));
     }
     return NextResponse.json({ ok: failed.length === 0, paused, failed });
+  }
+  // One-time seeding of previously paused boxes (e.g. the 2026-12-08 bulk
+  // pause executed outside this API). INSERT OR IGNORE: never overwrites a
+  // row that is already tracking a pause.
+  if (body.action === "import-paused" && Array.isArray(body.boxes)) {
+    const db = getDb();
+    const ins = db.prepare(
+      "INSERT OR IGNORE INTO paused_boxes (email, domain, smartlead_id, prev_cap) VALUES (?, ?, ?, ?)",
+    );
+    let imported = 0;
+    for (const b of body.boxes as { email?: string; domain?: string; smartlead_id?: string; prev_cap?: number }[]) {
+      if (!b.email || !b.domain || !(Number(b.prev_cap) > 0)) continue;
+      imported += ins.run(b.email.toLowerCase(), b.domain, b.smartlead_id ?? null, Number(b.prev_cap)).changes;
+    }
+    return NextResponse.json({ ok: true, imported });
   }
   return NextResponse.json({ ok: false, error: "unknown action" }, { status: 400 });
 }
@@ -89,5 +123,7 @@ export async function PATCH(request: NextRequest) {
   } else {
     return NextResponse.json({ ok: false, error: "bad state" }, { status: 400 });
   }
-  return NextResponse.json({ ok: true });
+  // A domain set (or re-evaluated) to active wakes its paused boxes right away.
+  const wake = await processWakes();
+  return NextResponse.json({ ok: true, wake });
 }

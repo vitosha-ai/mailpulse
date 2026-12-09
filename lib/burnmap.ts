@@ -21,6 +21,7 @@ import {
   leadMessageHistory,
   listCampaignsWithMeta,
 } from "./smartlead";
+import { setMaxEmailsPerDay } from "./smartlead";
 import { recordAlerts, type AlertCandidate } from "./scoring";
 
 // --- NDR classification (same rules the 2026-12-08 audit used) --------------
@@ -136,10 +137,11 @@ export async function syncBurnMap(budgetMs = 240_000): Promise<string> {
   }
 
   const stateMsg = refreshDomainHealth();
+  const wakeMsg = await processWakes();
   const msg =
     `${newEvents} new reply event(s) classified across ${campaignsSeen}/${campaigns.length} campaigns` +
     (outOfBudget ? " (budget hit — continues next sync)" : "") +
-    `; ${stateMsg}`;
+    `; ${stateMsg}; ${wakeMsg}`;
   db.prepare(
     "INSERT INTO sync_log (kind, ok, detail, finished_at) VALUES ('burnmap', 1, ?, datetime('now'))",
   ).run(msg);
@@ -252,6 +254,62 @@ export function refreshDomainHealth(): string {
   recordAlerts(alerts);
   if (newlyRested.length > 0) void emailBurnAlert(newlyRested);
   return `${rows.length} domains scored, ${newlyRested.length} newly resting, ${reactivated} reactivated`;
+}
+
+// --- Auto-wake (owner GO 2026-12-08) -----------------------------------------
+// Boxes paused by a burn (paused_boxes, restored_at NULL) wake automatically
+// once their domain is genuinely healthy again: state ACTIVE and no longer
+// connection-refused-heavy (conn pattern recovers by aging out of the 30-day
+// window while the box sends nothing). Re-entry is gentle — half the old
+// standard cap — so a recovered domain is not immediately re-burned; raise
+// caps later via the allocator once it holds.
+const WAKE_CAP_MAX = 15;
+const WAKE_CAP_MIN = 5;
+
+export async function processWakes(): Promise<string> {
+  const db = getDb();
+  const waiting = db
+    .prepare(
+      `SELECT pb.email, pb.domain, pb.smartlead_id, pb.prev_cap
+       FROM paused_boxes pb JOIN domain_health dh ON dh.domain = pb.domain
+       WHERE pb.restored_at IS NULL AND dh.state = 'active' AND dh.conn_rejects_30d < 5`,
+    )
+    .all() as { email: string; domain: string; smartlead_id: string | null; prev_cap: number }[];
+  if (waiting.length === 0) return "no boxes to wake";
+
+  const mark = db.prepare(
+    "UPDATE paused_boxes SET restored_at = datetime('now'), restored_cap = ? WHERE email = ?",
+  );
+  const syncSender = db.prepare("UPDATE senders SET daily_limit = ? WHERE email = ?");
+  const wokeByDomain = new Map<string, number>();
+  let failed = 0;
+  for (const b of waiting) {
+    if (!b.smartlead_id) {
+      failed++;
+      continue;
+    }
+    const cap = Math.max(WAKE_CAP_MIN, Math.min(b.prev_cap, WAKE_CAP_MAX));
+    try {
+      await setMaxEmailsPerDay(b.smartlead_id, cap);
+      mark.run(cap, b.email);
+      syncSender.run(cap, b.email);
+      wokeByDomain.set(b.domain, (wokeByDomain.get(b.domain) ?? 0) + 1);
+    } catch {
+      failed++; // transient — retried next sync (restored_at stays NULL)
+    }
+    await new Promise((r) => setTimeout(r, 250));
+  }
+
+  const alerts: AlertCandidate[] = [...wokeByDomain.entries()].map(([domain, n]) => ({
+    target: domain,
+    target_type: "domain",
+    rule: "domain-woken",
+    severity: "warn",
+    message: `${domain}: recovered — ${n} paused box(es) automatically restored at ${WAKE_CAP_MAX}/day (gentle re-entry; raise caps via the allocator once it holds).`,
+  }));
+  recordAlerts(alerts);
+  const woke = [...wokeByDomain.values()].reduce((a, b) => a + b, 0);
+  return `${woke} box(es) woken on ${wokeByDomain.size} domain(s)${failed ? `, ${failed} retry next sync` : ""}`;
 }
 
 // Owner email on new burns — same Resend plumbing the federal agent uses.
