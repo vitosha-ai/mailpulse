@@ -171,7 +171,7 @@ export default function Dashboard() {
       const data = await res.json();
       setNotice(
         data.report
-          ? `Sync done. ${data.report.instantly} · ${data.report.saleshandy} · ${data.report.smartlead} · ${data.report.trulyinbox} · ${data.report.domains} · ${data.report.scoring}`
+          ? `Sync done. ${data.report.instantly} · ${data.report.saleshandy} · ${data.report.smartlead} · ${data.report.trulyinbox} · ${data.report.domains} · burn map: ${data.report.burnmap} · ${data.report.scoring}`
           : "Sync finished.",
       );
     } catch (e) {
@@ -397,6 +397,9 @@ export default function Dashboard() {
             );
           })}
         </div>
+
+        {/* Domain health (burn map) — which sending domains are burned */}
+        <DomainHealthSection />
 
         {/* Plain-English guide */}
         <details className="mb-4 rounded-2xl border border-slate-200 bg-white shadow-sm">
@@ -751,6 +754,219 @@ export default function Dashboard() {
         </aside>
         </div>
       </div>
+    </div>
+  );
+}
+
+// --- Domain health (burn map), owner GO 2026-12-08 ---------------------------
+// Shows which SENDING domains receiving servers are rejecting as spam, from
+// classified Smartlead reply NDRs (reject_events), and the per-domain state
+// the engine obeys: active / resting / warming.
+type DomainHealth = {
+  domain: string;
+  state: string;
+  auto: number;
+  state_reason: string | null;
+  state_set_at: string | null;
+  spam_rejects_30d: number;
+  conn_rejects_30d: number;
+  events_30d: number;
+  human_replies_30d: number;
+  last_reject_at: string | null;
+  mailboxes: number;
+  burned_campaigns: number;
+};
+
+const DH_STATE_META: Record<string, { chip: string; label: string }> = {
+  active: { chip: "bg-emerald-100 text-emerald-700", label: "Active" },
+  resting: { chip: "bg-red-100 text-red-700", label: "Resting" },
+  warming: { chip: "bg-amber-100 text-amber-700", label: "Warming" },
+};
+
+function DomainHealthSection() {
+  const [rows, setRows] = useState<DomainHealth[]>([]);
+  const [lastSync, setLastSync] = useState<{ finished_at: string; detail: string } | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [showAll, setShowAll] = useState(false);
+
+  const loadBurn = useCallback(async () => {
+    try {
+      const data = await (await fetch("/api/burnmap")).json();
+      setRows(data.domains ?? []);
+      setLastSync(data.lastSync ?? null);
+    } catch {
+      // section stays empty
+    }
+  }, []);
+  useEffect(() => {
+    loadBurn();
+  }, [loadBurn]);
+
+  const setState = async (domain: string, state: string) => {
+    setBusy(domain);
+    await fetch("/api/burnmap", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ domain, state }),
+    });
+    setBusy(null);
+    loadBurn();
+  };
+
+  const pauseDomain = async (domain: string, mailboxes: number) => {
+    if (!window.confirm(`Set every Smartlead mailbox on ${domain} (${mailboxes} box(es)) to 0 emails/day? Campaign sends from this domain stop until you raise the limits again.`)) return;
+    setBusy(domain);
+    const res = await fetch("/api/burnmap", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "pause-domain", domain }),
+    });
+    const data = await res.json();
+    setBusy(null);
+    window.alert(data.ok ? `${data.paused} mailbox(es) paused.` : `Paused ${data.paused}, failed: ${(data.failed ?? []).join(", ")}`);
+    loadBurn();
+  };
+
+  const runBurnSync = async () => {
+    setBusy("sync");
+    try {
+      const res = await fetch("/api/burnmap", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "sync" }),
+      });
+      const data = await res.json();
+      window.alert(data.msg ?? "Burn-map sync finished.");
+    } catch (e) {
+      window.alert(`Burn-map sync failed: ${e instanceof Error ? e.message : e}`);
+    }
+    setBusy(null);
+    loadBurn();
+  };
+
+  if (rows.length === 0) return null;
+  const burned = rows.filter((r) => r.spam_rejects_30d > 0 || r.state !== "active");
+  const shown = showAll ? rows : burned;
+  const resting = rows.filter((r) => r.state === "resting").length;
+
+  return (
+    <div className="mb-6 rounded-2xl border border-slate-200 bg-white shadow-sm">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-4 py-3">
+        <div>
+          <p className="text-sm font-semibold text-slate-800">
+            🔥 Domain health — spam rejections by sending domain (30 days)
+          </p>
+          <p className="mt-0.5 text-xs text-slate-500">
+            From real campaign bounce messages: &quot;rejected as spam&quot; means the receiving server refused the mail because of the domain&apos;s reputation.
+            {resting > 0 && <b className="text-red-700"> {resting} domain(s) resting.</b>}
+            {lastSync && ` Last scan: ${lastSync.finished_at} UTC.`}
+          </p>
+        </div>
+        <div className="flex gap-2">
+          <button
+            onClick={() => setShowAll(!showAll)}
+            className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 transition hover:border-slate-400"
+          >
+            {showAll ? `Show burned only (${burned.length})` : `Show all domains (${rows.length})`}
+          </button>
+          <button
+            onClick={runBurnSync}
+            disabled={!!busy}
+            className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 transition hover:border-slate-400 disabled:opacity-40"
+          >
+            {busy === "sync" ? "Scanning…" : "⟳ Scan now"}
+          </button>
+        </div>
+      </div>
+      {shown.length === 0 ? (
+        <p className="px-4 py-4 text-sm text-emerald-700">No spam rejections in the last 30 days. 🎉</p>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-b border-slate-200 text-left font-mono text-[11px] uppercase tracking-widest text-slate-400">
+                <th className="px-4 py-2">Domain</th>
+                <th className="px-2 py-2">State</th>
+                <th className="px-2 py-2 text-right">Spam rejects</th>
+                <th className="px-2 py-2 text-right">Conn refused</th>
+                <th className="px-2 py-2 text-right">Human replies</th>
+                <th className="px-2 py-2 text-right">Mailboxes</th>
+                <th className="px-2 py-2 text-right">Campaigns hit</th>
+                <th className="px-2 py-2">Last reject</th>
+                <th className="px-2 py-2">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {shown.map((r) => {
+                const m = DH_STATE_META[r.state] ?? DH_STATE_META.active;
+                return (
+                  <tr key={r.domain} className="border-b border-slate-100 last:border-0 hover:bg-slate-50">
+                    <td className="px-4 py-2 font-medium text-slate-800">{r.domain}</td>
+                    <td className="px-2 py-2">
+                      <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${m.chip}`} title={r.state_reason ?? ""}>
+                        {m.label}
+                        {!r.auto && " 📌"}
+                      </span>
+                    </td>
+                    <td className={`px-2 py-2 text-right font-semibold tabular-nums ${r.spam_rejects_30d > 0 ? "text-red-700" : "text-slate-400"}`}>
+                      {r.spam_rejects_30d}
+                    </td>
+                    <td className="px-2 py-2 text-right tabular-nums text-slate-600">{r.conn_rejects_30d}</td>
+                    <td className="px-2 py-2 text-right tabular-nums text-slate-600">{r.human_replies_30d}</td>
+                    <td className="px-2 py-2 text-right tabular-nums text-slate-600">{r.mailboxes}</td>
+                    <td className="px-2 py-2 text-right tabular-nums text-slate-600">{r.burned_campaigns}</td>
+                    <td className="px-2 py-2 text-xs text-slate-500">{r.last_reject_at ? r.last_reject_at.slice(0, 10) : "—"}</td>
+                    <td className="px-2 py-2">
+                      <div className="flex gap-1">
+                        {r.state !== "resting" && (
+                          <button
+                            onClick={() => setState(r.domain, "resting")}
+                            disabled={busy === r.domain}
+                            className="rounded border border-red-200 bg-red-50 px-2 py-0.5 text-xs text-red-700 transition hover:bg-red-100 disabled:opacity-40"
+                            title="Mark this domain as burned — pin it to Resting"
+                          >
+                            Rest
+                          </button>
+                        )}
+                        {r.state !== "active" && (
+                          <button
+                            onClick={() => setState(r.domain, "active")}
+                            disabled={busy === r.domain}
+                            className="rounded border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-xs text-emerald-700 transition hover:bg-emerald-100 disabled:opacity-40"
+                            title="Pin this domain to Active"
+                          >
+                            Activate
+                          </button>
+                        )}
+                        {!r.auto && (
+                          <button
+                            onClick={() => setState(r.domain, "auto")}
+                            disabled={busy === r.domain}
+                            className="rounded border border-slate-200 bg-slate-50 px-2 py-0.5 text-xs text-slate-600 transition hover:bg-slate-100 disabled:opacity-40"
+                            title="Unpin — let the burn map manage this domain again"
+                          >
+                            Auto
+                          </button>
+                        )}
+                        {r.state === "resting" && r.mailboxes > 0 && (
+                          <button
+                            onClick={() => pauseDomain(r.domain, r.mailboxes)}
+                            disabled={busy === r.domain}
+                            className="rounded border border-slate-300 bg-white px-2 py-0.5 text-xs font-medium text-slate-700 transition hover:bg-slate-100 disabled:opacity-40"
+                            title="Set every Smartlead mailbox on this domain to 0/day"
+                          >
+                            Pause sends
+                          </button>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
     </div>
   );
 }

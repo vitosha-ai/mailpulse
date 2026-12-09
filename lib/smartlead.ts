@@ -79,6 +79,87 @@ export async function campaignAccountEmails(campaignId: string): Promise<string[
     .filter((e) => e.includes("@"));
 }
 
+// --- Burn-map support (2026-12-08): reply events, lead ids, message history ---
+
+export type CampaignMeta = { id: string; name: string | null; status: string | null; createdAt: string };
+
+export async function listCampaignsWithMeta(): Promise<CampaignMeta[]> {
+  const data = await call<unknown>("/campaigns");
+  const items = (Array.isArray(data) ? data : ((data as Record<string, unknown>).data ?? [])) as Record<
+    string,
+    unknown
+  >[];
+  return items
+    .filter((c) => c.id != null)
+    .map((c) => ({
+      id: String(c.id),
+      name: c.name != null ? String(c.name) : null,
+      status: c.status != null ? String(c.status) : null,
+      createdAt: String(c.created_at ?? ""),
+    }));
+}
+
+export type StatRow = { leadEmail: string; replyTime: string; leadCategory: string | null };
+
+// One page of per-email statistics. Only reply-carrying fields are kept.
+export async function campaignStatisticsPage(
+  campaignId: string,
+  offset: number,
+  limit = 100,
+): Promise<StatRow[]> {
+  const data = await call<{ data?: Record<string, unknown>[] }>(`/campaigns/${campaignId}/statistics`, {
+    offset: String(offset),
+    limit: String(limit),
+  });
+  return (data.data ?? []).map((r) => ({
+    leadEmail: String(r.lead_email ?? "").toLowerCase(),
+    replyTime: r.reply_time != null ? String(r.reply_time) : "",
+    leadCategory: r.lead_category != null ? String(r.lead_category) : null,
+  }));
+}
+
+// email -> Smartlead lead id, for the leads we care about in one campaign.
+export async function campaignLeadIds(
+  campaignId: string,
+  wantedEmails: Set<string>,
+): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  for (let offset = 0; offset < 100_000; offset += 100) {
+    const data = await call<{ data?: { lead?: Record<string, unknown> }[] }>(
+      `/campaigns/${campaignId}/leads`,
+      { offset: String(offset), limit: "100" },
+    );
+    const rows = data.data ?? [];
+    for (const r of rows) {
+      const em = String(r.lead?.email ?? "").toLowerCase();
+      if (em && wantedEmails.has(em) && r.lead?.id != null) out.set(em, String(r.lead.id));
+    }
+    if (rows.length < 100) break;
+    if (out.size >= wantedEmails.size) break;
+    await new Promise((res) => setTimeout(res, 250)); // rate limit
+  }
+  return out;
+}
+
+export type LeadHistory = { senderEmail: string; lastReplyBody: string };
+
+export async function leadMessageHistory(
+  campaignId: string,
+  leadId: string,
+): Promise<LeadHistory | null> {
+  const data = await call<{ history?: Record<string, unknown>[] }>(
+    `/campaigns/${campaignId}/leads/${leadId}/message-history`,
+  );
+  const hist = data.history ?? [];
+  const sent = hist.find((m) => String(m.type ?? "").toUpperCase() === "SENT" && m.from);
+  const replies = hist.filter((m) => String(m.type ?? "").toUpperCase() === "REPLY");
+  if (replies.length === 0) return null;
+  return {
+    senderEmail: String(sent?.from ?? "").toLowerCase(),
+    lastReplyBody: String(replies[replies.length - 1].email_body ?? ""),
+  };
+}
+
 export type SmartleadAccount = {
   id: string | number;
   email: string;

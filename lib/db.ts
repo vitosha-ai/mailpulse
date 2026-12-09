@@ -339,6 +339,44 @@ function migrate(db: Database.Database) {
     );
     CREATE INDEX IF NOT EXISTS idx_call_activity_date ON call_activity(report_date DESC);
 
+    -- Burn map (campaign engine health layer, owner GO 2026-12-08): every
+    -- campaign "reply" that is really an NDR, classified and attributed to
+    -- the SENDING mailbox via Smartlead message history. One row per reply
+    -- event; the (campaign, lead, reply_time) key makes the sync incremental
+    -- — an event is fetched and classified exactly once.
+    CREATE TABLE IF NOT EXISTS reject_events (
+      campaign_id TEXT NOT NULL,
+      campaign_name TEXT,
+      lead_email TEXT NOT NULL,
+      reply_time TEXT NOT NULL,
+      sender_email TEXT,
+      sender_domain TEXT,
+      kind TEXT NOT NULL,              -- spam_reject | conn_refused | invalid_address | ooo | human_or_other
+      classified_at TEXT NOT NULL DEFAULT (datetime('now')),
+      PRIMARY KEY (campaign_id, lead_email, reply_time)
+    );
+    CREATE INDEX IF NOT EXISTS idx_reject_domain ON reject_events(sender_domain, reply_time DESC);
+    CREATE INDEX IF NOT EXISTS idx_reject_kind ON reject_events(kind, reply_time DESC);
+
+    -- Per-sending-domain health state driven by the burn map. state is the
+    -- traffic light the engine obeys: active (ok to send), resting (burned —
+    -- no campaign sends until recovered), warming (new/recovering). auto=1
+    -- means the sync may change the state; a manual override (auto=0) is
+    -- never touched by the sync.
+    CREATE TABLE IF NOT EXISTS domain_health (
+      domain TEXT PRIMARY KEY,
+      state TEXT NOT NULL DEFAULT 'active',   -- active | resting | warming
+      auto INTEGER NOT NULL DEFAULT 1,
+      state_reason TEXT,
+      state_set_at TEXT,
+      spam_rejects_30d INTEGER NOT NULL DEFAULT 0,
+      conn_rejects_30d INTEGER NOT NULL DEFAULT 0,
+      events_30d INTEGER NOT NULL DEFAULT 0,
+      human_replies_30d INTEGER NOT NULL DEFAULT 0,
+      last_reject_at TEXT,
+      updated_at TEXT
+    );
+
     -- SEO watchdog (lib/seo.ts): rankings for the company site + competitors,
     -- one row per (keyword, domain, check date). position NULL = not in top 100.
     CREATE TABLE IF NOT EXISTS seo_rank_history (

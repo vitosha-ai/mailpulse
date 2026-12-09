@@ -18,6 +18,7 @@ export type SyncReport = {
   smartlead: string;
   trulyinbox: string;
   domains: string;
+  burnmap: string;
   scoring: string;
 };
 
@@ -488,8 +489,19 @@ export async function fullSync(): Promise<SyncReport> {
   const smartlead = await syncSmartlead();
   const trulyinbox = await syncTrulyInbox();
   const domains = await syncDomains();
+  // Burn map (campaign engine health layer, 2026-12-08): classify reply NDRs
+  // and keep domain_health current. Time-budgeted + incremental — a partial
+  // run simply continues at the next sync.
+  let burnmap = "";
+  try {
+    const { syncBurnMap } = await import("./burnmap");
+    burnmap = await syncBurnMap();
+  } catch (e) {
+    burnmap = `burn map failed: ${e instanceof Error ? e.message : String(e)}`;
+    logSync("burnmap", false, burnmap);
+  }
   await processRetirements();
   const scoring = rescoreAll();
   logSync("full", true, "full sync complete");
-  return { instantly, saleshandy, smartlead, trulyinbox, domains, scoring };
+  return { instantly, saleshandy, smartlead, trulyinbox, domains, burnmap, scoring };
 }
