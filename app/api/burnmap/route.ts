@@ -35,6 +35,7 @@ export async function POST(request: NextRequest) {
     action?: string;
     domain?: string;
     boxes?: unknown[];
+    emails?: string[];
   };
   if (body.action === "sync") {
     const msg = await syncBurnMap();
