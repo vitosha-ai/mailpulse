@@ -89,6 +89,19 @@ export async function POST(request: NextRequest) {
     }
     return NextResponse.json({ ok: true, imported });
   }
+  // Boxes deleted at Smartlead no longer exist to wake: mark them restored so
+  // processWakes stops retrying them (restored_cap NULL marks "forgotten").
+  if (body.action === "forget-paused" && Array.isArray(body.emails)) {
+    const db = getDb();
+    const upd = db.prepare(
+      "UPDATE paused_boxes SET restored_at = datetime('now'), restored_cap = NULL WHERE email = ? AND restored_at IS NULL",
+    );
+    let forgotten = 0;
+    for (const e of body.emails as string[]) {
+      if (typeof e === "string" && e) forgotten += upd.run(e.toLowerCase()).changes;
+    }
+    return NextResponse.json({ ok: true, forgotten });
+  }
   return NextResponse.json({ ok: false, error: "unknown action" }, { status: 400 });
 }
 
