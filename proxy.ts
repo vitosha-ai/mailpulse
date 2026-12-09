@@ -54,6 +54,10 @@ export async function proxy(request: NextRequest) {
     (pathname === "/api/outbound/calls" && request.method === "POST") ||
     (pathname === "/api/outbound/learning" && request.method === "POST") ||
     (pathname === "/api/replies/ingest" && request.method === "POST") ||
+    // Prospect ledger: Bearer-token auth in the route (campaign_pull + agents).
+    (pathname === "/api/ledger" && request.method === "POST") ||
+    // Domain states for the mailbox-allocator: Bearer-token auth in the route.
+    (pathname === "/api/burnmap/states" && request.method === "GET") ||
     pathname.startsWith("/_next") ||
     pathname === "/favicon.ico"
   ) {

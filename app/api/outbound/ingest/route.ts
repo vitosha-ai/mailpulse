@@ -77,6 +77,28 @@ export async function POST(request: NextRequest) {
   });
   insertMany(rows);
 
+  // Prospect ledger auto-claim (pool segmentation, 2026-12-08): every lead an
+  // agent delivers is owned by that agent's channel from this moment — the
+  // campaign engine's pulls will skip it. First claim wins (INSERT OR IGNORE),
+  // so a lead a campaign already owns is not stolen back.
+  try {
+    const claim = db.prepare(
+      `INSERT OR IGNORE INTO prospect_ledger (email, apollo_id, company, channel, ref)
+       VALUES (?, ?, ?, ?, ?)`,
+    );
+    const claimMany = db.transaction((items: Row[]) => {
+      for (const r of items) {
+        const email = (r.verified_email ?? "").toLowerCase();
+        if (!email) continue;
+        const channel = (r.market ?? "us") === "gcc" ? "agent-gcc" : "agent-us";
+        claim.run(email, r.apollo_person_id ?? null, r.company ?? null, channel, r.trigger_type ?? null);
+      }
+    });
+    claimMany(rows);
+  } catch (e) {
+    console.error("ledger claim failed:", (e as Error).message);
+  }
+
   // Mirror tonight's leads into the Contact Vault (Supabase) so the next
   // campaign pull or agent run can skip them before spending a credit.
   // Best-effort: a vault outage must never fail the agent's delivery.

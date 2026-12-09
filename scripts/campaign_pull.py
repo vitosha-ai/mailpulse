@@ -61,6 +61,11 @@ COMMON = {
     "organization_locations": ["United States"],
     "not_organization_naics_codes": ["5613", "5415", "5416", "92"],
     "contact_email_status": ["verified"],
+    # Apollo-side dedupe (owner 2026-11-12): exclude everyone the team has ever
+    # saved/revealed — Apollo already knows who we paid for, so the slow
+    # per-batch vault round-trips are no longer needed mid-pull. The vault is
+    # backfilled from the CSVs after each pull (scripts/vault_backfill.py).
+    "prospected_by_current_team": ["no"],
 }
 M365_UIDS = ["office_365", "microsoft_office_365"]
 
@@ -297,6 +302,318 @@ CAMPAIGNS["lane5-kyc"] = ("lane5-kyc-campaign-apollo.csv", [
                                                                       "loan operations", "loan processor"],
                                         "organization_job_posted_at_range": HIRED}),
 ])
+# ---- Batch-11 proof-led lanes (2026-11-12, owner-approved pull): same method as lanes 1-5.
+# Case studies confirmed on vitoshainc.com 2026-11-12 (metrics quoted in the Email angles sheet).
+# Hiring window = last 90 days. 2 contacts/company BEFORE reveal. COMMON already excludes
+# staffing/IT-services/consulting/public-sector NAICS and enforces verified-only.
+HIRED11 = {"min": "2026-08-14", "max": "2026-11-12"}
+CAMPAIGNS["lane6-fraud"] = ("lane6-fraud-campaign-apollo.csv", [
+    # Case study: Real-Time Fraud Detection Platform (top-10 bank) - 4x detection lift, 30% fewer false positives
+    ("FR1-fis-hiring-fraud", {**US, "person_titles": ["Head of Fraud", "Director of Fraud", "VP Fraud", "Fraud Prevention Manager",
+                              "Chief Risk Officer", "Head of Financial Crimes", "Director of Financial Crimes",
+                              "Chief Operating Officer", "COO", "Chief Information Officer", "CIO"],
+                              "organization_num_employees_ranges": ["200,10000"], "organization_naics_codes": ["5221", "5241"],
+                              "q_organization_job_titles": ["fraud analyst", "fraud data scientist", "fraud investigator",
+                                                            "fraud strategy", "fraud operations", "fraud detection"],
+                              "organization_job_posted_at_range": HIRED11}),
+])
+CAMPAIGNS["lane7-close"] = ("lane7-close-campaign-apollo.csv", [
+    # Case study: Finance Function Transformation - close from 15 days to 3 days, 50% manual effort eliminated
+    ("FC1-hiring-close-staff", {**US, "_cap": 600, "person_titles": ["Controller", "CFO", "Chief Financial Officer",
+                                "Chief Accounting Officer", "VP Finance", "Director of Finance", "Director of Accounting"],
+                                "organization_num_employees_ranges": ["101,200", "201,500", "501,1000", "1001,2000"],
+                                "q_organization_job_titles": ["senior accountant", "general ledger accountant", "accounting manager",
+                                                              "assistant controller", "staff accountant", "month-end close"],
+                                "organization_job_posted_at_range": HIRED11}),
+])
+CAMPAIGNS["lane8-treasury"] = ("lane8-treasury-campaign-apollo.csv", [
+    # Case study: Real-Time Treasury & Liquidity (corporate bank) - 90% faster liquidity reporting, 40bps yield
+    ("TR1-banks-hiring-treasury", {**US, "person_titles": ["Treasurer", "VP Treasury", "Head of Treasury", "Director of Treasury",
+                                   "Treasury Manager", "CFO", "Chief Financial Officer", "Chief Investment Officer"],
+                                   "organization_num_employees_ranges": ["200,10000"], "organization_naics_codes": ["5221", "523"],
+                                   "q_organization_job_titles": ["treasury analyst", "treasury manager", "treasury operations",
+                                                                 "liquidity analyst", "cash management"],
+                                   "organization_job_posted_at_range": HIRED11}),
+])
+CAMPAIGNS["lane9-revrec"] = ("lane9-revrec-campaign-apollo.csv", [
+    # Case study: Real Estate Revenue Recognition Platform - revenue close 10 days to 1, 100% ASC 606 compliance
+    ("RR1-hiring-revenue-staff", {**US, "person_titles": ["CFO", "Chief Financial Officer", "Controller", "Chief Accounting Officer",
+                                  "VP Finance", "Director of Finance", "Director of Revenue", "VP Revenue"],
+                                  "organization_num_employees_ranges": ["101,200", "201,500", "501,1000", "1001,2000"],
+                                  "organization_naics_codes": ["54", "531"],
+                                  "q_organization_job_titles": ["revenue accountant", "revenue recognition", "revenue analyst",
+                                                                "senior revenue accountant", "revenue manager", "billing manager"],
+                                  "organization_job_posted_at_range": HIRED11}),
+])
+CAMPAIGNS["lane10-projcontrols"] = ("lane10-projcontrols-campaign-apollo.csv", [
+    # Case study: Construction Project Controls & Compliance - 95% on-time reporting, 20% margin improvement
+    ("PC1-hiring-project-controls", {**US, "person_titles": ["CFO", "Chief Financial Officer", "Director of Project Controls",
+                                     "VP Project Controls", "VP Construction", "Director of Construction", "COO",
+                                     "Director of Finance", "Controller", "VP Operations"],
+                                     "organization_num_employees_ranges": ["101,200", "201,500", "501,1000", "1001,2000"],
+                                     "organization_naics_codes": ["236", "237", "238", "531"],
+                                     "q_organization_job_titles": ["project controls", "cost engineer", "project accountant",
+                                                                   "cost analyst", "project scheduler"],
+                                     "organization_job_posted_at_range": HIRED11}),
+])
+CAMPAIGNS["lane11-grants"] = ("lane11-grants-campaign-apollo.csv", [
+    # Case study: Nonprofit Grant & Fund Accounting - 50% faster grant reporting, 100% audit trail
+    ("GA1-nonprofits-hiring-grants", {**US, "person_titles": ["CFO", "Chief Financial Officer", "Controller", "VP Finance",
+                                      "Director of Finance", "Executive Director", "Chief Operating Officer", "COO"],
+                                      "organization_num_employees_ranges": ["101,200", "201,500", "501,1000", "1001,2000"],
+                                      "organization_naics_codes": ["813", "611", "62"],
+                                      "q_organization_job_titles": ["grant accountant", "grants manager", "grant accounting",
+                                                                    "fund accountant", "grants administrator"],
+                                      "organization_job_posted_at_range": HIRED11}),
+])
+# UAE e-invoicing: trigger is the mandate calendar (live 1 Jan 2027), not hiring. Case study:
+# UAE E-Invoicing Compliance (manufacturer, D365 Finance) - 100% e-invoicing compliance.
+# September's uae-fo-* contacts are in the vault and skipped automatically.
+CAMPAIGNS["lane12-uae-einvoicing"] = ("lane12-uae-einvoicing-campaign-apollo.csv", [
+    ("UE1-finance", {**UAE, "_per_company": 2, "person_titles": ["CFO", "Chief Financial Officer", "Finance Director",
+                     "Head of Finance", "Financial Controller", "VP Finance", "Group CFO", "Head of Tax", "Tax Director",
+                     "VAT Manager", "Group Tax Manager"]}),
+    ("UE2-it-erp", {**UAE, "_per_company": 2, "person_titles": ["CIO", "Chief Information Officer", "IT Director", "Head of IT",
+                    "ERP Manager", "Head of ERP", "Dynamics 365 Manager", "Director of Business Systems",
+                    "Head of Digital Transformation"]}),
+])
+
+# ---- Batch-12 "wave 3" proof-led lanes (2026-11-14, Q1-budget-season push).
+# Case studies confirmed on vitoshainc.com 2026-11-12. Hiring window = last 90 days.
+HIRED12 = {"min": "2026-08-16", "max": "2026-11-14"}
+CAMPAIGNS["lane13-loanorig"] = ("lane13-loanorig-campaign-apollo.csv", [
+    # Case study: Automated SME Loan Origination (community bank) - 60% faster origination, -40% cost/loan
+    ("LO1-banks-hiring-loan-ops", {**US, "_cap": 600, "person_titles": ["Chief Lending Officer", "VP Lending", "Head of Lending",
+                                   "Chief Credit Officer", "COO", "Chief Operating Officer", "Head of Commercial Banking",
+                                   "CIO", "Chief Information Officer", "Chief Digital Officer"],
+                                   "organization_num_employees_ranges": ["200,10000"], "organization_naics_codes": ["5221"],
+                                   "q_organization_job_titles": ["loan processor", "loan officer", "underwriter",
+                                                                 "loan operations", "credit analyst", "commercial loan"],
+                                   "organization_job_posted_at_range": HIRED12}),
+])
+CAMPAIGNS["lane14-tradefinance"] = ("lane14-tradefinance-campaign-apollo.csv", [
+    # Case study: Trade Finance Document Automation - 70% faster document processing
+    ("TF1-banks-hiring-trade-ops", {**US, "person_titles": ["Head of Trade Finance", "Director of Trade Finance",
+                                    "VP Trade Finance", "Head of Transaction Banking", "COO", "Head of Operations",
+                                    "CIO", "Chief Information Officer"],
+                                    "organization_num_employees_ranges": ["200,10000"], "organization_naics_codes": ["5221"],
+                                    "q_organization_job_titles": ["trade finance", "letters of credit", "documentary collections",
+                                                                  "trade operations", "trade services"],
+                                    "organization_job_posted_at_range": HIRED12}),
+])
+CAMPAIGNS["lane15-modelrisk"] = ("lane15-modelrisk-campaign-apollo.csv", [
+    # Case study: AI Model Risk Governance (large bank) - 100% model inventory, 500+ models
+    ("MR1-banks-hiring-model-risk", {**US, "person_titles": ["Chief Risk Officer", "Head of Model Risk", "Director of Model Risk",
+                                     "Chief Model Risk Officer", "Head of Model Validation", "Chief Data Officer",
+                                     "Chief Analytics Officer", "CIO"],
+                                     "organization_num_employees_ranges": ["500,100000"], "organization_naics_codes": ["5221", "523"],
+                                     "q_organization_job_titles": ["model risk", "model validation", "model governance",
+                                                                   "ai governance", "ai risk"],
+                                     "organization_job_posted_at_range": HIRED12}),
+])
+CAMPAIGNS["lane16-iso20022"] = ("lane16-iso20022-campaign-apollo.csv", [
+    # Case study: ISO 20022 Payments Modernization (regional bank) - 100% compliance
+    ("IS1-banks-hiring-payments", {**US, "person_titles": ["Head of Payments", "Director of Payments", "VP Payments",
+                                   "Head of Payment Operations", "COO", "CIO", "Chief Information Officer",
+                                   "Head of Treasury Services"],
+                                   "organization_num_employees_ranges": ["200,10000"], "organization_naics_codes": ["5221"],
+                                   "q_organization_job_titles": ["payments analyst", "payment operations", "iso 20022",
+                                                                 "wire transfer", "payments product"],
+                                   "organization_job_posted_at_range": HIRED12}),
+])
+CAMPAIGNS["lane17-complaints"] = ("lane17-complaints-campaign-apollo.csv", [
+    # Case study: Complaints Intelligence & Conduct Risk - 40% faster resolution
+    ("CO1-fis-hiring-complaints", {**US, "person_titles": ["Chief Compliance Officer", "Head of Compliance",
+                                   "Chief Customer Officer", "Head of Customer Experience", "COO",
+                                   "Head of Conduct Risk", "Chief Risk Officer"],
+                                   "organization_num_employees_ranges": ["200,10000"], "organization_naics_codes": ["5221", "5241"],
+                                   "q_organization_job_titles": ["complaints analyst", "complaints specialist", "conduct risk",
+                                                                 "customer relations specialist", "regulatory complaints"],
+                                   "organization_job_posted_at_range": HIRED12}),
+])
+CAMPAIGNS["lane18-wealth"] = ("lane18-wealth-campaign-apollo.csv", [
+    # Case study: Wealth Advisor Intelligence Platform - 40% faster client reviews
+    ("WA1-wealth-hiring-advisors", {**US, "person_titles": ["Chief Operating Officer", "COO", "Head of Wealth Management",
+                                    "Director of Advisory Services", "Chief Digital Officer", "CIO",
+                                    "Head of Practice Management", "President"],
+                                    "organization_num_employees_ranges": ["100,10000"], "organization_naics_codes": ["523"],
+                                    "q_organization_job_titles": ["financial advisor", "wealth advisor", "client associate",
+                                                                  "portfolio analyst", "advisor support"],
+                                    "organization_job_posted_at_range": HIRED12}),
+])
+CAMPAIGNS["lane19-mrp"] = ("lane19-mrp-campaign-apollo.csv", [
+    # Case study: Trading & Distribution MRP - 30% inventory reduction
+    ("MP1-distributors-hiring-planners", {**US, "person_titles": ["VP Supply Chain", "Director of Supply Chain", "VP Operations",
+                                          "Director of Operations", "COO", "Director of Procurement", "Head of Planning",
+                                          "CIO", "IT Director", "ERP Manager"],
+                                          "organization_num_employees_ranges": ["100,5000"], "organization_naics_codes": ["42", "31", "32", "33"],
+                                          "q_organization_job_titles": ["demand planner", "supply planner", "materials planner",
+                                                                        "production planner", "buyer planner", "mrp"],
+                                          "organization_job_posted_at_range": HIRED12}),
+])
+
+# ---- Batch-13 "wave 4" (2026-11-15, owner: "hit the market"): lanes from the
+# MSFT story miner (Microsoft-attributed proof) + partner-intel lane ideas.
+# Proof cited in copy = Microsoft customer stories ONLY (attributed), per doctrine.
+HIRED13 = {"min": "2026-08-17", "max": "2026-11-15"}
+CAMPAIGNS["lane20-bankcx"] = ("lane20-bankcx-campaign-apollo.csv", [
+    # MSFT: Ally Financial (post-call effort -50%), Banco Bradesco (83% digital resolution)
+    ("BX1-fis-hiring-service-staff", {**US, "_cap": 600, "person_titles": ["Chief Operating Officer", "COO",
+        "Head of Customer Service", "VP Customer Service", "VP Customer Experience", "Director of Contact Center",
+        "Head of Contact Center", "Chief Digital Officer", "CIO"],
+        "organization_num_employees_ranges": ["200,10000"], "organization_naics_codes": ["5221", "5241"],
+        "q_organization_job_titles": ["customer service representative", "contact center", "call center agent",
+                                      "member service representative", "customer care"],
+        "organization_job_posted_at_range": HIRED13}),
+])
+CAMPAIGNS["lane21-insurdoc"] = ("lane21-insurdoc-campaign-apollo.csv", [
+    # MSFT: Aon (certificate handling 2-3x capacity), DOMCURA (10-min claim payouts, -50% op cost)
+    ("ID1-insurers-hiring-processing", {**US, "person_titles": ["Chief Operating Officer", "COO", "VP Operations",
+        "Head of Underwriting Operations", "Chief Claims Officer", "VP Claims", "Chief Information Officer", "CIO"],
+        "organization_num_employees_ranges": ["100,10000"], "organization_naics_codes": ["5241", "5242"],
+        "q_organization_job_titles": ["claims processor", "underwriting assistant", "policy administration",
+                                      "insurance processor", "certificate of insurance", "policy services"],
+        "organization_job_posted_at_range": HIRED13}),
+])
+CAMPAIGNS["lane22-clinicalai"] = ("lane22-clinicalai-campaign-apollo.csv", [
+    # MSFT: Ottawa Hospital DAX Copilot (-70% clinician burnout, +2 ED patients/shift), Providence (35% faster)
+    ("CA1-health-hiring-informatics", {**US, "person_titles": ["Chief Medical Information Officer", "CMIO",
+        "Chief Information Officer", "CIO", "Chief Medical Officer", "VP Clinical Informatics",
+        "Chief Nursing Officer", "Chief Nursing Informatics Officer"],
+        "organization_num_employees_ranges": ["500,100000"], "organization_naics_codes": ["622", "621"],
+        "q_organization_job_titles": ["clinical informatics", "medical scribe", "clinical documentation",
+                                      "ehr analyst", "epic analyst", "informatics nurse"],
+        "organization_job_posted_at_range": HIRED13}),
+])
+CAMPAIGNS["lane23-forecasting"] = ("lane23-forecasting-campaign-apollo.csv", [
+    # MSFT: Canlak Coatings (forecast cycle 4 weeks -> 1), Poloplast (planning in ~1 minute)
+    ("FC1-mfg-hiring-fpa", {**US, "person_titles": ["CFO", "Chief Financial Officer", "VP Finance",
+        "Director of FP&A", "Director of Finance", "VP Financial Planning"],
+        "organization_num_employees_ranges": ["100,5000"], "organization_naics_codes": ["31", "32", "33", "42"],
+        "q_organization_job_titles": ["fp&a analyst", "financial analyst", "senior financial analyst",
+                                      "financial planning analyst", "forecasting analyst"],
+        "organization_job_posted_at_range": HIRED13}),
+])
+CAMPAIGNS["lane24-fieldservice"] = ("lane24-fieldservice-campaign-apollo.csv", [
+    # MSFT: Siemens Smart Infrastructure (truck rolls -50%), Ziegler (+30% technician productivity)
+    ("FS1-dealers-hiring-techs", {**US, "_cap": 600, "person_titles": ["VP Service", "Director of Service", "VP Operations",
+        "Director of Field Service", "COO", "Chief Operating Officer", "General Manager", "CIO", "IT Director"],
+        "organization_num_employees_ranges": ["100,5000"], "organization_naics_codes": ["423", "811", "238"],
+        "q_organization_job_titles": ["field service technician", "service technician", "field technician",
+                                      "service dispatcher", "field engineer"],
+        "organization_job_posted_at_range": HIRED13}),
+])
+CAMPAIGNS["lane25-apautomation"] = ("lane25-apautomation-campaign-apollo.csv", [
+    # MSFT: Komatsu Australia (99% invoice-model accuracy); partner-intel: AP compression = the money metric
+    ("AP1-mfgdist-hiring-ap", {**US, "_cap": 600, "person_titles": ["CFO", "Chief Financial Officer", "Controller",
+        "VP Finance", "Director of Finance", "Director of Shared Services", "Director of Accounting"],
+        "organization_num_employees_ranges": ["100,5000"], "organization_naics_codes": ["31", "32", "33", "42"],
+        "q_organization_job_titles": ["accounts payable", "ap specialist", "ap clerk", "invoice processing",
+                                      "accounts payable specialist"],
+        "organization_job_posted_at_range": HIRED13}),
+])
+CAMPAIGNS["lane26-creditunions"] = ("lane26-creditunions-campaign-apollo.csv", [
+    # MSFT: TruStone Financial CU (~90% of 5,100 cases resolved via automation)
+    ("CU1-cus-hiring-member-staff", {**US, "_cap": 600, "person_titles": ["President", "CEO", "Chief Operating Officer", "COO",
+        "VP Member Experience", "VP Operations", "Chief Information Officer", "CIO", "VP Member Services"],
+        "organization_num_employees_ranges": ["100,5000"],
+        "q_organization_keyword_tags": ["credit union"],
+        "q_organization_job_titles": ["member service representative", "teller", "branch manager",
+                                      "member experience", "member services"],
+        "organization_job_posted_at_range": HIRED13}),
+])
+CAMPAIGNS["lane27-copilotadoption"] = ("lane27-copilotadoption-campaign-apollo.csv", [
+    # MSFT: First National Bank (80% adoption in weeks), Nasdaq boardroom (-60% reading time);
+    # partner-intel: the #1 Modern Work motion, downsized to mid-market FS
+    ("CP1-fs-hiring-workplace-it", {**US, "person_titles": ["CIO", "Chief Information Officer", "IT Director",
+        "VP IT", "VP Information Technology", "CTO", "Head of IT", "Director of IT"],
+        "organization_num_employees_ranges": ["100,5000"], "organization_naics_codes": ["5221", "5241", "523"],
+        "q_organization_job_titles": ["m365 administrator", "microsoft 365", "sharepoint", "modern workplace",
+                                      "collaboration engineer", "workplace technology", "intranet"],
+        "organization_job_posted_at_range": HIRED13}),
+])
+CAMPAIGNS["lane28-insurdata"] = ("lane28-insurdata-campaign-apollo.csv", [
+    # MSFT: Zavarovalnica Triglav (Fabric, 25-30% cost cut, 15X Spark), Bajaj Finserv (40% faster data prep)
+    ("IN1-insurers-hiring-data", {**US, "person_titles": ["Chief Data Officer", "CIO", "Chief Information Officer",
+        "VP Data", "Head of Data", "Director of Analytics", "VP Analytics", "Chief Actuary", "Chief Analytics Officer"],
+        "organization_num_employees_ranges": ["200,10000"], "organization_naics_codes": ["5241"],
+        "q_organization_job_titles": ["data engineer", "data analyst", "bi developer", "actuarial analyst",
+                                      "business intelligence", "data scientist"],
+        "organization_job_posted_at_range": HIRED13}),
+])
+
+# ---- Batch-14 "round 5" (2026-11-23): precision round. SMB/MID-MARKET band,
+# keeps-only loading, caps ~300/lane, new verticals incl. public sector +
+# education (owner 2026-11-23). Feedback applied: shorter copy, rotated
+# verticals, no catch-alls.
+HIRED14 = {"min": "2026-08-25", "max": "2026-11-23"}
+CAMPAIGNS["lane29-bc-distributors"] = ("lane29-bc-distributors-campaign-apollo.csv", [
+    # MSFT: Michelin agency hit 64% of sales plan in 4 months on Business Central
+    ("BD1-small-dist-hiring-ops", {**US, "_cap": 300, "person_titles": ["Owner", "President", "CEO", "CFO",
+        "Controller", "VP Operations", "General Manager", "Finance Manager"],
+        "organization_num_employees_ranges": ["20,200"], "organization_naics_codes": ["42"],
+        "q_organization_job_titles": ["staff accountant", "bookkeeper", "operations coordinator",
+                                      "inventory clerk", "office manager", "accounting"],
+        "organization_job_posted_at_range": HIRED14}),
+])
+CAMPAIGNS["lane30-paperless-mfg"] = ("lane30-paperless-mfg-campaign-apollo.csv", [
+    # MSFT: Bartek - raw-material stock-outs down 85% going paper to digital on D365
+    ("PM1-smb-mfg-hiring-production", {**US, "_cap": 300, "person_titles": ["President", "CEO", "COO",
+        "VP Operations", "Director of Operations", "Plant Manager", "VP Manufacturing", "CFO"],
+        "organization_num_employees_ranges": ["50,500"], "organization_naics_codes": ["31", "32", "33"],
+        "q_organization_job_titles": ["production scheduler", "inventory control", "production planner",
+                                      "materials coordinator", "shop floor", "production supervisor"],
+        "organization_job_posted_at_range": HIRED14}),
+])
+CAMPAIGNS["lane31-epod"] = ("lane31-epod-campaign-apollo.csv", [
+    # MSFT: BSi - delivery errors down 80% with digital proof-of-delivery on D365 Finance
+    ("EP1-logistics-hiring-billing", {**US, "_cap": 300, "person_titles": ["CFO", "Controller", "VP Operations",
+        "Director of Operations", "COO", "President", "Director of Logistics", "Billing Manager"],
+        "organization_num_employees_ranges": ["50,1000"], "organization_naics_codes": ["484", "492", "42"],
+        "q_organization_job_titles": ["billing clerk", "billing specialist", "dispatcher",
+                                      "logistics coordinator", "accounts receivable"],
+        "organization_job_posted_at_range": HIRED14}),
+])
+CAMPAIGNS["lane32-construction-d365"] = ("lane32-construction-d365-campaign-apollo.csv", [
+    # MSFT: Ezra VeBitzaron - 75% less time on manual processes with Dynamics 365
+    ("CM1-construction-hiring-admin", {**US, "_cap": 300, "person_titles": ["President", "CEO", "CFO", "COO",
+        "VP Construction", "VP Operations", "Director of Construction", "Controller"],
+        "organization_num_employees_ranges": ["50,1000"], "organization_naics_codes": ["236", "237", "238"],
+        "q_organization_job_titles": ["project administrator", "project coordinator", "construction admin",
+                                      "contract administrator", "office administrator"],
+        "organization_job_posted_at_range": HIRED14}),
+])
+CAMPAIGNS["lane33-dealer-analytics"] = ("lane33-dealer-analytics-campaign-apollo.csv", [
+    # MSFT: Southern States Material Handling - 90% data accuracy, 85% better operational visibility
+    ("DA1-dealers-hiring-analysts", {**US, "_cap": 300, "person_titles": ["President", "CEO", "CFO", "COO",
+        "VP Operations", "General Manager", "IT Director", "Director of Operations"],
+        "organization_num_employees_ranges": ["50,1000"], "organization_naics_codes": ["423", "441", "811"],
+        "q_organization_job_titles": ["business analyst", "data analyst", "operations analyst",
+                                      "reporting analyst", "pricing analyst"],
+        "organization_job_posted_at_range": HIRED14}),
+])
+# Public sector + education (owner 2026-11-23: "feel free to add pub sector or education
+# universities"). Overrides the standing NAICS-92 exclusion for THIS lane only.
+CAMPAIGNS["lane34-pubsector-edu"] = ("lane34-pubsector-edu-campaign-apollo.csv", [
+    ("PE1-govedu-hiring-finance-data", {**US, "_cap": 300, "person_titles": ["CFO", "Controller", "Finance Director",
+        "Director of Finance", "CIO", "IT Director", "Director of Administration", "VP Finance",
+        "Comptroller", "Business Manager"],
+        "organization_num_employees_ranges": ["100,5000"], "organization_naics_codes": ["92", "611"],
+        "not_organization_naics_codes": ["5613", "5415", "5416"],
+        "q_organization_job_titles": ["accountant", "financial analyst", "data analyst", "budget analyst",
+                                      "erp analyst", "business intelligence"],
+        "organization_job_posted_at_range": HIRED14}),
+])
+CAMPAIGNS["lane35-smb-analytics"] = ("lane35-smb-analytics-campaign-apollo.csv", [
+    # Data & AI capacity lane. MSFT: Acme Corrugated Box - self-service reporting +50% on Fabric
+    ("SA1-smb-mfg-hiring-analysts", {**US, "_cap": 300, "person_titles": ["CFO", "President", "CEO", "COO",
+        "VP Finance", "Controller", "IT Director", "VP Operations"],
+        "organization_num_employees_ranges": ["50,500"], "organization_naics_codes": ["31", "32", "33"],
+        "q_organization_job_titles": ["data analyst", "business analyst", "reporting analyst",
+                                      "financial analyst", "bi analyst", "power bi"],
+        "organization_job_posted_at_range": HIRED14}),
+])
+
 TOTAL_CAP = {"databricks-lakehouse": 4000, "fabric-2": 4000, "m365-power-bi": 4000, "d365-fo-2": 4000, "bc-2": 4000}
 
 CAMPAIGNS["uae-fo-finance"] = ("uae-fo-finance-campaign-apollo.csv", [
@@ -384,8 +701,12 @@ def main():
             for n in range(0, len(todo), 2000):
                 res = vault_post("/api/vault/check", {"person_ids": todo[n:n + 2000]})
                 owned.update(res.get("known_ids", []) if res else [])
+                # Prospect ledger (2026-12-08): skip anyone another channel owns
+                # (agent-queued leads etc.) — no credit spent, no double-contact.
+                res = vault_post("/api/ledger", {"action": "check", "apollo_ids": todo[n:n + 2000]})
+                owned.update(res.get("owned_apollo_ids", []) if res else [])
             if owned:
-                print(f"{seg}: {len(owned)} already in the Contact Vault, skipped (no credits)")
+                print(f"{seg}: {len(owned)} already owned (vault/ledger), skipped (no credits)")
             todo = [i for i in todo if i not in owned][:cap]
             seen.update(todo)
             print(f"{seg}: Apollo total={total}, {len(todo)} to reveal ({len(ids) - len(todo)} already held)")
@@ -402,6 +723,9 @@ def main():
                 matches = [p for p in (data.get("matches") or []) if p]
                 known = vault_post("/api/vault/check", {"emails": [p.get("email") or "" for p in matches]})
                 known = set(known.get("known", [])) if known else set()
+                led = vault_post("/api/ledger", {"action": "check",
+                                                "emails": [p.get("email") or "" for p in matches]})
+                known |= {e.lower() for e in (led.get("owned_emails", []) if led else [])}
                 vault_rows = []
                 for p in matches:
                     email = (p.get("email") or "").strip()
@@ -431,6 +755,13 @@ def main():
                 f.flush()
                 if vault_rows:
                     vault_post("/api/vault/ingest", {"rows": vault_rows})
+                    # Claim ownership for the campaign channel (first claim wins).
+                    vault_post("/api/ledger", {
+                        "action": "claim", "channel": "campaign",
+                        "ref": f"{out.stem.replace('-campaign-apollo', '')} · {seg}",
+                        "rows": [{"email": r["email"], "apollo_id": r["apollo_person_id"],
+                                  "company": r["company"], "company_domain": r["domain"]}
+                                 for r in vault_rows]})
             print(f"{seg}: done, {written} rows written")
     print(f"CSV: {out}")
 

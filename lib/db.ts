@@ -377,6 +377,24 @@ function migrate(db: Database.Database) {
       updated_at TEXT
     );
 
+    -- Prospect ownership ledger (pool segmentation, owner GO 2026-12-08):
+    -- one row per prospect, owned by exactly ONE outreach channel at a time.
+    -- Campaign pulls check it before spending an Apollo reveal; the agents'
+    -- ingest claims rows automatically. Makes "shared subscriptions, separate
+    -- data streams" mechanical instead of a convention.
+    CREATE TABLE IF NOT EXISTS prospect_ledger (
+      email TEXT PRIMARY KEY,
+      apollo_id TEXT,
+      company TEXT,
+      company_domain TEXT,
+      channel TEXT NOT NULL,          -- campaign | agent-us | agent-gcc | sdr
+      ref TEXT,                       -- campaign/lane name or agent trigger
+      first_contact TEXT NOT NULL DEFAULT (datetime('now')),
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_ledger_apollo ON prospect_ledger(apollo_id);
+    CREATE INDEX IF NOT EXISTS idx_ledger_channel ON prospect_ledger(channel);
+
     -- SEO watchdog (lib/seo.ts): rankings for the company site + competitors,
     -- one row per (keyword, domain, check date). position NULL = not in top 100.
     CREATE TABLE IF NOT EXISTS seo_rank_history (
