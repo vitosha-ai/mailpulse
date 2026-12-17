@@ -12,11 +12,17 @@ function authed(request: NextRequest): boolean {
 }
 
 function ensure() {
-  getDb().exec(`CREATE TABLE IF NOT EXISTS phone_reveals (
+  const db = getDb();
+  db.exec(`CREATE TABLE IF NOT EXISTS phone_reveals (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     payload TEXT NOT NULL,
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
   )`);
+  try {
+    db.exec("ALTER TABLE research_queue ADD COLUMN direct_phone_verified_at TEXT");
+  } catch {
+    // column already exists
+  }
 }
 
 export async function POST(request: NextRequest) {
@@ -39,9 +45,13 @@ export async function POST(request: NextRequest) {
   let updated = 0;
   try {
     const phones = extractPhonesByPersonId(JSON.parse(body));
+    // Verified reveal beats whatever was on file: the inline sanitized_phone is
+    // Apollo's crowd-sourced record, this payload is the verified result
+    // (team accuracy complaint, 2026-12-16 — the old empty-only guard let a
+    // stale on-file number permanently shadow the verified one).
     const updateStmt = db.prepare(
-      `UPDATE research_queue SET direct_phone = ?
-       WHERE apollo_person_id = ? AND COALESCE(direct_phone,'') = ''`,
+      `UPDATE research_queue SET direct_phone = ?, direct_phone_verified_at = datetime('now')
+       WHERE apollo_person_id = ?`,
     );
     const lookupStmt = db.prepare(
       `INSERT INTO phone_lookup (person_id, phone) VALUES (?, ?)
@@ -60,7 +70,45 @@ export async function POST(request: NextRequest) {
 export async function GET(request: NextRequest) {
   if (!authed(request)) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   ensure();
-  const rows = getDb()
+  const db = getDb();
+
+  // ?updates_days=N — verified numbers that arrived in the last N days, joined
+  // with the queue rows they belong to. The agent pulls this each morning and
+  // ships it as the "Phone Updates" tab in the daily Excel, so verified
+  // reveals reach the team at most one day late instead of never.
+  const daysRaw = request.nextUrl.searchParams.get("updates_days");
+  if (daysRaw) {
+    const days = Math.min(Math.max(parseInt(daysRaw, 10) || 2, 1), 14);
+    const payloads = db
+      .prepare("SELECT payload, created_at FROM phone_reveals WHERE created_at >= datetime('now', ?) ORDER BY id")
+      .all(`-${days} days`) as { payload: string; created_at: string }[];
+    const rowStmt = db.prepare(
+      `SELECT first_name, last_name, title, company FROM research_queue
+       WHERE apollo_person_id = ? ORDER BY id DESC LIMIT 1`,
+    );
+    const seen = new Map<string, Record<string, unknown>>();
+    for (const p of payloads) {
+      try {
+        for (const [personId, phone] of extractPhonesByPersonId(JSON.parse(p.payload))) {
+          const row = rowStmt.get(personId) as Record<string, string> | undefined;
+          seen.set(personId, {
+            person_id: personId,
+            phone,
+            received_at: p.created_at,
+            first_name: row?.first_name ?? "",
+            last_name: row?.last_name ??"",
+            title: row?.title ?? "",
+            company: row?.company ?? "",
+          });
+        }
+      } catch {
+        // unparseable payload — skip
+      }
+    }
+    return NextResponse.json({ updates: [...seen.values()] });
+  }
+
+  const rows = db
     .prepare("SELECT id, payload, created_at FROM phone_reveals ORDER BY id DESC LIMIT 50")
     .all();
   return NextResponse.json({ reveals: rows });

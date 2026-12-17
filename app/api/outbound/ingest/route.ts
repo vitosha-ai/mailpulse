@@ -60,6 +60,14 @@ export async function POST(request: NextRequest) {
   // UPDATE matches nothing in that case. Backfill direct_phone here from the
   // durable lookup table so arrival order (webhook vs. ingest) doesn't matter.
   const lookupStmt = db.prepare("SELECT phone FROM phone_lookup WHERE person_id = ?");
+  try {
+    db.exec("ALTER TABLE research_queue ADD COLUMN direct_phone_verified_at TEXT");
+  } catch {
+    // column already exists
+  }
+  const verifyStmt = db.prepare(
+    "UPDATE research_queue SET direct_phone_verified_at = datetime('now') WHERE apollo_person_id = ? AND direct_phone_verified_at IS NULL",
+  );
 
   let inserted = 0;
   const insertMany = db.transaction((items: Row[]) => {
@@ -68,11 +76,20 @@ export async function POST(request: NextRequest) {
       for (const c of COLS) rec[c] = r[c] ?? "";
       if (!rec.status) rec.status = "Pending";
       if (!rec.market) rec.market = "us"; // rows from the pre-market US agent
-      if (!rec.direct_phone && rec.apollo_person_id) {
+      // Verified reveal beats the inline on-file number too (2026-12-17 —
+      // same shadowing fix as the webhook's UPDATE).
+      let verified = false;
+      if (rec.apollo_person_id) {
         const hit = lookupStmt.get(rec.apollo_person_id) as { phone: string } | undefined;
-        if (hit) rec.direct_phone = hit.phone;
+        if (hit) {
+          rec.direct_phone = hit.phone;
+          verified = true;
+        }
       }
       inserted += stmt.run(rec).changes;
+      if (verified) {
+        verifyStmt.run(rec.apollo_person_id);
+      }
     }
   });
   insertMany(rows);
