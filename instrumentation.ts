@@ -33,7 +33,7 @@ export async function register() {
 
   // US Federal RFP agent (SAM.gov via Apify): once a day after 11:00 UTC
   // (~7 AM ET). Checked hourly; the date guard makes redeploys safe.
-  // Emails the ranked Excel only when new opportunities arrived.
+  // Emails every morning; a failed run emails an alert to the owner instead.
   // FEDERAL_DAILY=0 disables. No-op until APIFY_TOKEN is set.
   if (process.env.FEDERAL_DAILY !== "0") {
     const fedRun = async () => {
@@ -48,7 +48,10 @@ export async function register() {
         const report = await runFederal({ email: true });
         console.log("[federal]", JSON.stringify({ ...report, newIds: report.newIds.length }));
       } catch (e) {
-        console.error("[federal] failed:", e instanceof Error ? e.message : e);
+        const message = e instanceof Error ? e.message : String(e);
+        console.error("[federal] failed:", message);
+        const { alertFailure } = await import("./lib/federal");
+        console.error("[federal]", await alertFailure(message).catch((err) => `alert failed: ${err}`));
       }
     };
     setTimeout(fedRun, 6 * 60_000);

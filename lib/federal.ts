@@ -231,12 +231,20 @@ export type FedRunReport = {
   emailed: string | null;
 };
 
+// Days to look back: since the last successful pull plus a 3-day overlap, so
+// an outage never leaves a hole. Capped at 60 days.
+function lookbackDays(): number {
+  const last = Date.parse(getSetting("federal_last_run") || "");
+  if (Number.isNaN(last)) return 30;
+  return Math.min(60, Math.ceil((Date.now() - last) / 86_400_000) + 2);
+}
+
 export async function runFederal(opts: { email?: boolean; postedFrom?: string } = {}): Promise<FedRunReport> {
   ensureTables();
   const db = getDb();
   const empty = (db.prepare("SELECT COUNT(*) n FROM federal_opps").get() as { n: number }).n === 0;
-  // First run backfills a month; daily runs overlap 3 days so nothing slips.
-  const items = await pullFromSam(opts.postedFrom || (empty ? "30 days" : "3 days"));
+  // First run backfills a month; later runs reach back to the last good pull.
+  const items = await pullFromSam(opts.postedFrom || `${empty ? 30 : lookbackDays()} days`);
   const cutoff = dayPlus(MIN_DAYS_TO_DUE);
   const report: FedRunReport = { pulled: items.length, ineligible: 0, tooLate: 0, inserted: 0, updated: 0, newIds: [], emailed: null };
 
@@ -459,6 +467,26 @@ export async function emailDigest(newIds: string[] | null, toOverride?: string):
   if (!r.ok) return `Resend ${r.status}: ${(await r.text()).slice(0, 200)}`;
   setSetting("federal_last_email", new Date().toISOString());
   return `sent to ${to.join(", ")}`;
+}
+
+// Tells the owner when a daily run fails, so the agent never stops silently.
+export async function alertFailure(message: string): Promise<string> {
+  const key = process.env.RESEND_API_KEY;
+  if (!key) return "RESEND_API_KEY not configured";
+  const r = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      from: process.env.FEDERAL_EMAIL_FROM || "MailPulse Federal RFPs <no-reply@vitosha-inc.com>",
+      to: [process.env.FEDERAL_ALERT_TO || "projects@vitoshainc.com"],
+      subject: "Federal RFP agent failed today",
+      text:
+        `The US Federal RFP agent in MailPulse could not finish today's run.\n\nError: ${message}\n\n` +
+        `Last successful pull: ${getSetting("federal_last_run") || "never"}\n\n` +
+        `It tries again tomorrow morning and picks up anything missed. If the error says 401, the Apify key (APIFY_TOKEN on Railway) needs replacing.`,
+    }),
+  });
+  return r.ok ? "alert sent" : `Resend ${r.status}: ${(await r.text()).slice(0, 200)}`;
 }
 
 // Default daily recipients (owner's choice 2026-10-30); editable on the board's ⚙.

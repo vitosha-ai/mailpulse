@@ -4,7 +4,7 @@ import { emailDigest, federalConfig, listOpen, runFederal, updateOpp } from "@/l
 
 // /api/federal — US Federal RFP agent (SAM.gov).
 // GET   — open opportunities (ranked) + config/status. ?all=1 includes past-due.
-// POST  — { action: "run" }            pull new opportunities now (no email)
+// POST  — { action: "run", email? }    pull new opportunities now (email: true also sends the digest)
 //         { action: "email", to? }     email the ranked Excel now (test send)
 //         { action: "settings", emailTo }  save the daily recipient list
 // PATCH — { id, status?, notes? }      team triage on one opportunity
@@ -15,10 +15,10 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
-  const body = (await request.json().catch(() => ({}))) as { action?: string; to?: string; emailTo?: string };
+  const body = (await request.json().catch(() => ({}))) as { action?: string; to?: string; emailTo?: string; email?: boolean };
   try {
     if (body.action === "run") {
-      const report = await runFederal({ email: false });
+      const report = await runFederal({ email: body.email === true });
       return NextResponse.json({ ok: true, report: { ...report, newIds: report.newIds.length } });
     }
     if (body.action === "email") return NextResponse.json({ ok: true, result: await emailDigest(null, body.to) });
