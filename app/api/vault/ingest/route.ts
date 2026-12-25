@@ -12,7 +12,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
   if (!vaultConfigured()) return NextResponse.json({ error: "Contact Vault not configured" }, { status: 503 });
-  const body = (await request.json()) as { rows?: ContactIn[]; purge_campaign?: string };
+  const body = (await request.json()) as { rows?: ContactIn[]; purge_campaign?: string; key_mode?: "email-first" | "linkedin-first" };
   if (body.purge_campaign) {
     // Maintenance: drop identity-less stubs (no email, no LinkedIn) of a
     // superseded pull, e.g. the redacted first pass of the MSFT field list.
@@ -26,7 +26,7 @@ export async function POST(request: NextRequest) {
   const rows = Array.isArray(body.rows) ? body.rows.slice(0, 1000) : [];
   if (!rows.length) return NextResponse.json({ contacts: 0, sources: 0, skipped: 0 });
   try {
-    return NextResponse.json(await upsertContacts(rows));
+    return NextResponse.json(await upsertContacts(rows, body.key_mode === "linkedin-first" ? "linkedin-first" : "email-first"));
   } catch (e) {
     const status = e instanceof VaultError ? e.status : 500;
     return NextResponse.json({ error: (e as Error).message }, { status });

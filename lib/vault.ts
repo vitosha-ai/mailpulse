@@ -127,6 +127,10 @@ export function keyFor(c: { email?: string | null; apollo_contact_id?: string | 
 // grouped by column-set because PostgREST needs uniform keys per request.
 export async function upsertContacts(
   rows: ContactIn[],
+  // "linkedin-first": key by LinkedIn slug even when the row carries an email —
+  // used by email enrichment so the email lands ON the existing li:* row
+  // instead of spawning a duplicate row keyed by the email.
+  keyMode: "email-first" | "linkedin-first" = "email-first",
 ): Promise<{ contacts: number; sources: number; skipped: number }> {
   type Rec = Record<string, unknown>;
   const groups = new Map<string, Rec[]>();
@@ -136,7 +140,8 @@ export async function upsertContacts(
   let skipped = 0;
   const seen = new Set<string>();
   for (const r of rows) {
-    const key = keyFor(r);
+    const li = (r.linkedin_url || "").toLowerCase().match(/linkedin\.com\/in\/([^/?#]+)/);
+    const key = keyMode === "linkedin-first" && li ? `li:${decodeURIComponent(li[1])}` : keyFor(r);
     if (!key || seen.has(key)) { skipped++; continue; }
     seen.add(key);
     const rec: Rec = {
@@ -146,6 +151,7 @@ export async function upsertContacts(
       first_seen: r.acquired_at ?? new Date().toISOString(),
     };
     if (key.includes("@")) rec.email = key;
+    else if ((r.email || "").includes("@")) rec.email = r.email!.trim().toLowerCase();
     for (const [k, v] of Object.entries(r)) {
       if (CONTACT_COLS.has(k) && v !== undefined && v !== null && v !== "") rec[k] = stripNul(v);
     }

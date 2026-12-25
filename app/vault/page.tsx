@@ -100,6 +100,36 @@ const COLS: { label: string; w: string }[] = [
 ];
 const COL_STORE = "vault-col-px-v2";
 
+// ---- MSFT field-team view -------------------------------------------------
+// Those rows carry no emails (LinkedIn-side pull); what an SDR needs is the
+// role, solution area and vertical we classified at pull time, which live in
+// first_campaign ("msft-field · role · region[ · solution]") and industry.
+const MSFT_COLS: { label: string; w: string }[] = [
+  { label: "Name", w: "12%" }, { label: "Role", w: "9%" }, { label: "Title", w: "24%" },
+  { label: "Solution area", w: "10%" }, { label: "Vertical", w: "8%" }, { label: "Email", w: "15%" },
+  { label: "Location", w: "13%" }, { label: "Region", w: "5%" }, { label: "Since", w: "4%" },
+];
+const MSFT_ROLES: { key: string; chip: string; hint: string }[] = [
+  { key: "ae", chip: "AE", hint: "Account Executive — owns the customer relationship; bring them deals" },
+  { key: "specialist", chip: "Specialist", hint: "Solution Sales Specialist — owns one workload's number (Azure, Security, M365, D365)" },
+  { key: "csam", chip: "CSAM", hint: "Customer Success Account Manager — owns consumption and delivery after the sale" },
+  { key: "csa", chip: "CSA", hint: "Cloud Solution Architect — hands-on technical; cares that projects land" },
+  { key: "ats", chip: "ATS", hint: "Account Technology Strategist — the account's technology advisor" },
+  { key: "partner-team", chip: "Partner team", hint: "PDM / Partner Solution Architect — Microsoft's partner-facing staff" },
+];
+const MSFT_ROLE_STYLE: Record<string, string> = {
+  ae: "bg-amber-100 text-amber-800", specialist: "bg-amber-100 text-amber-800", csam: "bg-amber-100 text-amber-800",
+  csa: "bg-sky-100 text-sky-800", ats: "bg-sky-100 text-sky-800", "partner-team": "bg-slate-100 text-slate-600",
+};
+const MSFT_SOL_LABEL: Record<string, string> = {
+  "data-ai-azure": "Data & AI / Azure", security: "Security",
+  "m365-modern-work": "Modern Work / M365", "d365-bizapps": "D365 / BizApps",
+};
+function msftParts(campaign: string | null) {
+  const p = (campaign ?? "").split("·").map((s) => s.trim());
+  return { role: p[1] ?? "", region: (p[2] ?? "").toUpperCase(), sol: p[3] ?? "" };
+}
+
 export default function VaultPage() {
   const [filters, setFilters] = useState<Filters>(EMPTY);
   const [applied, setApplied] = useState<Filters>(EMPTY);
@@ -192,6 +222,12 @@ export default function VaultPage() {
   }, [load]);
 
   const apply = (f?: Filters) => { const next = f ?? filters; setFilters(next); setApplied(next); load(next, 0); };
+  const msftMode = applied.msft === "1";
+  const cols = msftMode ? MSFT_COLS : COLS;
+  // One role at a time: the chip writes a campaigns= prefix filter.
+  const msftRoleSel = (filters.campaigns.match(/msft-field · ([a-z-]+)/) || [])[1] ?? "";
+  const pickMsftRole = (key: string) =>
+    apply({ ...filters, campaigns: key ? `msft-field · ${key}` : "" });
   const reset = () => { setSelRoles([]); setSelFroms([]); setFilters(EMPTY); setApplied(EMPTY); load(EMPTY, 0); };
   const set = (k: keyof Filters, v: string | boolean) => setFilters((f) => ({ ...f, [k]: v }));
 
@@ -435,6 +471,21 @@ export default function VaultPage() {
             >
               Ⓜ MSFT field team
             </button>
+            {filters.msft === "1" &&
+              [{ key: "", chip: "All roles", hint: "Every Microsoft field role" }, ...MSFT_ROLES].map((r) => (
+                <button
+                  key={r.key || "all"}
+                  onClick={() => pickMsftRole(msftRoleSel === r.key ? "" : r.key)}
+                  title={r.hint}
+                  className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold transition ${
+                    msftRoleSel === r.key
+                      ? "border-sky-600 bg-sky-600 text-white"
+                      : "border-slate-300 bg-white text-slate-600 hover:border-sky-400 hover:text-sky-700"
+                  }`}
+                >
+                  {r.chip}
+                </button>
+              ))}
             <button
               onClick={() => setShowAdvanced((v) => !v)}
               className="text-xs font-medium text-brand hover:underline"
@@ -472,25 +523,47 @@ export default function VaultPage() {
           <table className="w-full table-fixed text-xs">
             <thead className="bg-slate-50 text-left font-mono text-[10px] uppercase tracking-widest text-slate-500">
               <tr>
-                {COLS.map((c, i) => (
+                {cols.map((c, i) => (
                   <th
                     key={c.label}
-                    style={{ width: colPx[i] != null ? `${colPx[i]}px` : c.w }}
+                    style={{ width: !msftMode && colPx[i] != null ? `${colPx[i]}px` : c.w }}
                     className="relative px-2 py-1.5"
                   >
                     {c.label}
-                    <span
-                      onMouseDown={(e) => startColDrag(i, e)}
-                      onDoubleClick={() => resetCol(i)}
-                      title="Drag to resize · double-click to reset"
-                      className="absolute -right-1 top-0 z-10 h-full w-2 cursor-col-resize select-none hover:bg-brand/30"
-                    />
+                    {!msftMode && (
+                      <span
+                        onMouseDown={(e) => startColDrag(i, e)}
+                        onDoubleClick={() => resetCol(i)}
+                        title="Drag to resize · double-click to reset"
+                        className="absolute -right-1 top-0 z-10 h-full w-2 cursor-col-resize select-none hover:bg-brand/30"
+                      />
+                    )}
                   </th>
                 ))}
               </tr>
             </thead>
             <tbody>
-              {rows.map((r) => (
+              {msftMode && rows.map((r) => {
+                const m = msftParts(r.first_campaign);
+                const roleMeta = MSFT_ROLES.find((x) => x.key === m.role);
+                return (
+                  <tr key={r.id} className="border-t border-slate-100 hover:bg-slate-50">
+                    <td className="truncate px-2 py-0.5 font-medium text-slate-900" title={`${r.first_name ?? ""} ${r.last_name ?? ""} — click to open LinkedIn`}>
+                      {r.linkedin_url ? <a href={r.linkedin_url} target="_blank" rel="noreferrer" className="hover:text-brand">{r.first_name} {r.last_name} <span className="text-[10px] text-slate-400">↗</span></a> : <>{r.first_name} {r.last_name}</>}
+                    </td>
+                    <td className="truncate px-2 py-0.5" title={roleMeta?.hint ?? m.role}>
+                      {m.role ? <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${MSFT_ROLE_STYLE[m.role] ?? "bg-slate-100 text-slate-600"}`}>{roleMeta?.chip ?? m.role}</span> : null}
+                    </td>
+                    <td className="truncate px-2 py-0.5 text-slate-700" title={r.title ?? ""}>{r.title}</td>
+                    <td className="truncate px-2 py-0.5 text-slate-700">{MSFT_SOL_LABEL[m.sol] ?? (m.sol || <span className="text-slate-300">—</span>)}</td>
+                    <td className="truncate px-2 py-0.5 text-slate-600">{r.industry ?? <span className="text-slate-300">—</span>}</td>
+                    <td className="truncate px-2 py-0.5 text-slate-600" title={[r.city, r.state, r.country].filter(Boolean).join(", ")}>{[r.city, r.state, r.country === "United States" ? "US" : r.country].filter(Boolean).join(", ")}</td>
+                    <td className="truncate px-2 py-0.5 text-slate-600">{m.region}</td>
+                    <td className="truncate px-2 py-0.5 text-slate-500">{day(r.first_seen)}</td>
+                  </tr>
+                );
+              })}
+              {!msftMode && rows.map((r) => (
                 <tr key={r.id} className="border-t border-slate-100 hover:bg-slate-50">
                   <td className="truncate px-2 py-0.5 font-medium text-slate-900" title={`${r.first_name ?? ""} ${r.last_name ?? ""}`}>
                     {r.linkedin_url ? <a href={r.linkedin_url} target="_blank" rel="noreferrer" className="hover:text-brand">{r.first_name} {r.last_name}</a> : <>{r.first_name} {r.last_name}</>}
@@ -517,7 +590,7 @@ export default function VaultPage() {
                 </tr>
               ))}
               {!loading && rows.length === 0 && configured && (
-                <tr><td colSpan={COLS.length} className="px-2 py-6 text-center text-sm text-slate-400">No contacts match.</td></tr>
+                <tr><td colSpan={cols.length} className="px-2 py-6 text-center text-sm text-slate-400">No contacts match.</td></tr>
               )}
             </tbody>
           </table>
