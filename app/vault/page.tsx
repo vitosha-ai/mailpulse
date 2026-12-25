@@ -186,7 +186,7 @@ export default function VaultPage() {
   // Multi-select chips: several Who sets, From sources or Where regions combine as OR.
   const [selRoles, setSelRoles] = useState<string[]>([]);
   const [selFroms, setSelFroms] = useState<string[]>([]);
-  const [showCountries, setShowCountries] = useState(false);
+  const [openMenu, setOpenMenu] = useState<string | null>(null);
 
   // The selected countries live in filters.countries (comma-separated); both the
   // Where chips and the All-countries dropdown read and write that one list.
@@ -216,8 +216,6 @@ export default function VaultPage() {
         : [...selCountries, ...group.filter((c) => !selCountries.includes(c))]
     );
   };
-  const toggleVerified = () =>
-    apply({ ...filters, email_statuses: filters.email_statuses === "verified" ? "" : "verified" });
 
   const syncAgents = async () => {
     setSyncMsg("Syncing agent leads…");
@@ -230,19 +228,48 @@ export default function VaultPage() {
   const exportHref = `/api/vault/export?${qs(applied, 0)}`;
   const t = stats?.totals;
 
-  const chip = (label: string, active: boolean, onClick: () => void) => (
-    <button
-      key={label}
-      onClick={onClick}
-      className={`rounded-full border px-2.5 py-0.5 text-xs font-medium transition ${
-        active
-          ? "border-brand bg-brand text-white shadow-sm"
-          : "border-slate-300 bg-white text-slate-600 hover:border-brand hover:text-brand"
-      }`}
-    >
-      {label}
-    </button>
+  // Compact filter selects: one button per dimension, checkbox list inside.
+  const menu = (id: string, label: string, summary: string, body: React.ReactNode) => (
+    <span className="relative" key={id}>
+      <button
+        onClick={() => setOpenMenu(openMenu === id ? null : id)}
+        className={`rounded-lg border px-2.5 py-1 text-xs font-medium transition ${
+          summary
+            ? "border-brand bg-brand/10 text-brand"
+            : "border-slate-300 bg-white text-slate-600 hover:border-brand hover:text-brand"
+        }`}
+      >
+        {label}
+        {summary ? <span className="ml-1 font-semibold">· {summary}</span> : ""} ▾
+      </button>
+      {openMenu === id && (
+        <>
+          <span className="fixed inset-0 z-10 block" onClick={() => setOpenMenu(null)} />
+          <span className="absolute left-0 top-8 z-20 block max-h-80 w-64 overflow-y-auto rounded-xl border border-slate-200 bg-white p-2 shadow-lg">
+            {body}
+          </span>
+        </>
+      )}
+    </span>
   );
+
+  const check = (label: string, on: boolean, onChange: () => void, count?: number) => (
+    <label key={label} className="flex cursor-pointer items-center justify-between gap-2 rounded px-2 py-1 text-xs text-slate-700 hover:bg-slate-50">
+      <span className="flex items-center gap-2">
+        <input type="checkbox" checked={on} onChange={onChange} />
+        {label}
+      </span>
+      {count != null && <span className="text-slate-400">{n(count)}</span>}
+    </label>
+  );
+
+  const menuHead = (text: string, top = false) => (
+    <span className={`block px-2 pb-1 font-mono text-[10px] font-semibold uppercase tracking-widest text-slate-400 ${top ? "" : "mt-1 border-t border-slate-100 pt-2"}`}>
+      {text}
+    </span>
+  );
+
+  const summarize = (sel: string[]) => (sel.length === 0 ? "" : sel.length === 1 ? sel[0] : String(sel.length));
 
   const input = (k: keyof Filters, placeholder: string, w = "w-40") => (
     <input
@@ -319,46 +346,36 @@ export default function VaultPage() {
           </div>
 
           <div className="mt-2 flex flex-wrap items-center gap-1.5">
-            <span className="font-mono text-[10px] font-semibold uppercase tracking-widest text-slate-400">Who</span>
-            {ROLE_PRESETS.map((p) => chip(p.label, selRoles.includes(p.label), () => toggleRole(p.label)))}
-            <span className="mx-1 text-slate-200">|</span>
-            <span className="font-mono text-[10px] font-semibold uppercase tracking-widest text-slate-400">From</span>
-            {FROM_PRESETS.map((p) => chip(p.label, selFroms.includes(p.token), () => toggleFrom(p.token)))}
-            <span className="mx-1 text-slate-200">|</span>
-            <span className="font-mono text-[10px] font-semibold uppercase tracking-widest text-slate-400">Where</span>
-            {WHERE_PRESETS.map((p) => chip(p.label, whereActive(p), () => toggleWhere(p)))}
-            <span className="relative">
-              <button
-                onClick={() => setShowCountries((v) => !v)}
-                className={`rounded-full border px-2.5 py-0.5 text-xs font-medium transition ${
-                  selCountries.length
-                    ? "border-brand bg-brand/10 text-brand"
-                    : "border-slate-300 bg-white text-slate-600 hover:border-brand hover:text-brand"
-                }`}
-              >
-                All countries{selCountries.length ? ` · ${selCountries.length}` : ""} ▾
-              </button>
-              {showCountries && (
-                <span className="absolute left-0 top-7 z-20 block max-h-72 w-64 overflow-y-auto rounded-xl border border-slate-200 bg-white p-2 shadow-lg">
-                  {(stats?.by_country ?? [])
-                    .filter((c) => c.country && c.country !== "(unknown)" && c.country !== "Country")
-                    .map((c) => (
-                      <label key={c.country} className="flex cursor-pointer items-center justify-between gap-2 rounded px-2 py-1 text-xs text-slate-700 hover:bg-slate-50">
-                        <span className="flex items-center gap-2">
-                          <input type="checkbox" checked={selCountries.includes(c.country)} onChange={() => toggleCountry(c.country)} />
-                          {c.country}
-                        </span>
-                        <span className="text-slate-400">{n(c.n)}</span>
-                      </label>
-                    ))}
-                  <button onClick={() => { applyCountries([]); setShowCountries(false); }} className="mt-1 w-full rounded px-2 py-1 text-left text-xs font-medium text-slate-400 hover:text-slate-700">
-                    Clear countries
-                  </button>
-                </span>
-              )}
-            </span>
-            <span className="mx-1 text-slate-200">|</span>
-            {chip("✓ Verified only", filters.email_statuses === "verified", toggleVerified)}
+            {menu("who", "Who", summarize(selRoles), (
+              <>{ROLE_PRESETS.map((p) => check(p.label, selRoles.includes(p.label), () => toggleRole(p.label)))}</>
+            ))}
+            {menu("from", "From", summarize(selFroms.map((t) => FROM_PRESETS.find((p) => p.token === t)?.label ?? t)), (
+              <>{FROM_PRESETS.map((p) => check(p.label, selFroms.includes(p.token), () => toggleFrom(p.token)))}</>
+            ))}
+            {menu("where", "Where", summarize(selCountries.map((c) => (c === "United States" ? "US" : c))), (
+              <>
+                {menuHead("Regions — one click selects the group", true)}
+                {WHERE_PRESETS.map((p) => check(p.label, whereActive(p), () => toggleWhere(p)))}
+                {menuHead("Countries")}
+                {(stats?.by_country ?? [])
+                  .filter((c) => c.country && c.country !== "(unknown)" && c.country !== "Country")
+                  .map((c) => check(c.country, selCountries.includes(c.country), () => toggleCountry(c.country), c.n))}
+                <button onClick={() => { applyCountries([]); setOpenMenu(null); }} className="mt-1 w-full rounded px-2 py-1 text-left text-xs font-medium text-slate-400 hover:text-slate-700">
+                  Clear countries
+                </button>
+              </>
+            ))}
+            {menu("status", "Email", summarize(filters.email_statuses.split(",").filter(Boolean)), (
+              <>
+                {(["verified", "unverified", "unavailable"] as const).map((s) => {
+                  const sel = filters.email_statuses.split(",").filter(Boolean);
+                  const on = sel.includes(s);
+                  return check(s, on, () =>
+                    apply({ ...filters, email_statuses: (on ? sel.filter((x) => x !== s) : [...sel, s]).join(",") })
+                  );
+                })}
+              </>
+            ))}
             <button
               onClick={() => setShowAdvanced((v) => !v)}
               className="text-xs font-medium text-brand hover:underline"
@@ -381,22 +398,6 @@ export default function VaultPage() {
                 {input("campaigns", "Campaigns (comma-sep)", "w-44")}
               </div>
               <div className="mt-2 flex flex-wrap items-center gap-3">
-                <span className="font-mono text-[10px] font-semibold uppercase tracking-widest text-slate-400">Email status</span>
-                {(["verified", "unverified", "unavailable"] as const).map((s) => {
-                  const sel = filters.email_statuses.split(",").filter(Boolean);
-                  const on = sel.includes(s);
-                  return (
-                    <label key={s} className="flex items-center gap-1 text-sm text-slate-600">
-                      <input
-                        type="checkbox"
-                        checked={on}
-                        onChange={() => set("email_statuses", (on ? sel.filter((x) => x !== s) : [...sel, s]).join(","))}
-                      />
-                      {s}
-                    </label>
-                  );
-                })}
-                <span className="mx-1 text-slate-200">|</span>
                 <label className="flex items-center gap-1 text-sm text-slate-600"><input type="checkbox" checked={filters.has_email} onChange={(e) => set("has_email", e.target.checked)} /> has email</label>
                 <label className="flex items-center gap-1 text-sm text-slate-600"><input type="checkbox" checked={filters.has_phone} onChange={(e) => set("has_phone", e.target.checked)} /> has phone</label>
                 <button onClick={() => apply()} className="ml-auto rounded-lg bg-brand px-4 py-1.5 text-sm font-semibold text-white shadow-sm hover:bg-brand-dark">Apply</button>
