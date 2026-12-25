@@ -62,6 +62,17 @@ const FROM_PRESETS: { label: string; token: string }[] = [
   { label: "Campaign pulls", token: "campaign" },
 ];
 
+// US states for the State filter (data holds full names, e.g. "Georgia").
+const US_STATES = [
+  "Alabama","Alaska","Arizona","Arkansas","California","Colorado","Connecticut","Delaware",
+  "District of Columbia","Florida","Georgia","Hawaii","Idaho","Illinois","Indiana","Iowa",
+  "Kansas","Kentucky","Louisiana","Maine","Maryland","Massachusetts","Michigan","Minnesota",
+  "Mississippi","Missouri","Montana","Nebraska","Nevada","New Hampshire","New Jersey",
+  "New Mexico","New York","North Carolina","North Dakota","Ohio","Oklahoma","Oregon",
+  "Pennsylvania","Rhode Island","South Carolina","South Dakota","Tennessee","Texas","Utah",
+  "Vermont","Virginia","Washington","West Virginia","Wisconsin","Wyoming",
+];
+
 // One-click country presets — multi-select, so US + Canada or US + GCC combine.
 const WHERE_PRESETS: { label: string; countries: string }[] = [
   { label: "US", countries: "United States" },
@@ -194,6 +205,14 @@ export default function VaultPage() {
   const applyCountries = (list: string[]) => apply({ ...filters, countries: list.join(","), country: "" });
   const toggleCountry = (name: string) =>
     applyCountries(selCountries.includes(name) ? selCountries.filter((c) => c !== name) : [...selCountries, name]);
+
+  const selStates = filters.states.split(",").map((s) => s.trim()).filter(Boolean);
+  const toggleState = (name: string) =>
+    apply({
+      ...filters,
+      states: (selStates.includes(name) ? selStates.filter((s) => s !== name) : [...selStates, name]).join(","),
+      state: "",
+    });
 
   const toggleRole = (label: string) => {
     const next = selRoles.includes(label) ? selRoles.filter((l) => l !== label) : [...selRoles, label];
@@ -362,6 +381,14 @@ export default function VaultPage() {
                   .map((c) => check(c.country, selCountries.includes(c.country), () => toggleCountry(c.country), c.n))}
                 <button onClick={() => { applyCountries([]); setOpenMenu(null); }} className="mt-1 w-full rounded px-2 py-1 text-left text-xs font-medium text-slate-400 hover:text-slate-700">
                   Clear countries
+                </button>
+              </>
+            ))}
+            {menu("state", "US state", summarize(selStates), (
+              <>
+                {US_STATES.map((s) => check(s, selStates.includes(s), () => toggleState(s)))}
+                <button onClick={() => { apply({ ...filters, states: "", state: "" }); setOpenMenu(null); }} className="mt-1 w-full rounded px-2 py-1 text-left text-xs font-medium text-slate-400 hover:text-slate-700">
+                  Clear states
                 </button>
               </>
             ))}
