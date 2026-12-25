@@ -27,6 +27,7 @@ export async function GET(request: NextRequest) {
     states: sp.get("states") || undefined,
     industries: sp.get("industries") || undefined,
     campaigns: sp.get("campaigns") || undefined,
+    msft: sp.get("msft") || undefined,
     company: sp.get("company") || undefined,
     domain: sp.get("domain") || undefined,
     country: sp.get("country") || undefined,

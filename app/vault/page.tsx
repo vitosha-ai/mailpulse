@@ -42,6 +42,7 @@ const EMPTY = {
   q: "", titles: "", title: "", company: "", domain: "", country: "", state: "",
   source: "", campaign: "", email_status: "", has_phone: false, has_email: false,
   froms: "", email_statuses: "verified", countries: "", states: "", industries: "", campaigns: "",
+  msft: "",
 };
 type Filters = typeof EMPTY;
 const PAGE = 100;
@@ -417,6 +418,23 @@ export default function VaultPage() {
                 })}
               </>
             ))}
+            <button
+              onClick={() => {
+                const on = filters.msft === "1";
+                // MSFT rows carry no revealed emails yet, so drop the verified
+                // default while the toggle is on (it would hide everything).
+                apply({ ...EMPTY, msft: on ? "" : "1", email_statuses: on ? "verified" : "" });
+                setSelRoles([]); setSelFroms([]);
+              }}
+              title="Microsoft's own sellers covering our target accounts (AEs, CSAs, CSAMs, specialists, partner managers) — the co-sell motion, kept out of normal prospect searches"
+              className={`rounded-lg border px-2.5 py-1 text-xs font-semibold transition ${
+                filters.msft === "1"
+                  ? "border-sky-600 bg-sky-600 text-white shadow-sm"
+                  : "border-sky-300 bg-sky-50 text-sky-700 hover:border-sky-500"
+              }`}
+            >
+              Ⓜ MSFT field team
+            </button>
             <button
               onClick={() => setShowAdvanced((v) => !v)}
               className="text-xs font-medium text-brand hover:underline"

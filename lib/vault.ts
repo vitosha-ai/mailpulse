@@ -216,6 +216,9 @@ export type SearchParams = {
   source?: string; campaign?: string; email_status?: string; has_phone?: boolean; has_email?: boolean;
   // Multi-select variants: comma-separated lists (froms is |-separated tokens).
   froms?: string; email_statuses?: string; countries?: string; states?: string; industries?: string; campaigns?: string;
+  // "1" → show ONLY the Microsoft field-team pull; otherwise that pull is hidden
+  // from every normal view, so MSFT sellers never leak into SDR prospect lists.
+  msft?: string;
   limit?: number; offset?: number;
 };
 
@@ -253,6 +256,8 @@ export function filterQuery(p: SearchParams): string[] {
     const parts = p.campaigns.split(",").map((t) => esc(t)).filter(Boolean);
     if (parts.length) orGroups.push(`or(${parts.map((t) => `first_campaign.ilike.*${t}*`).join(",")})`);
   }
+  if (p.msft === "1") f.push("first_campaign=ilike.*msft-field*");
+  else orGroups.push("or(first_campaign.is.null,first_campaign.not.ilike.*msft-field*)");
   // PostgREST: one or-group goes as ?or=, several must nest under ?and=.
   if (orGroups.length === 1) f.push(`or=${orGroups[0].slice(2)}`);
   else if (orGroups.length > 1) f.push(`and=(${orGroups.join(",")})`);
