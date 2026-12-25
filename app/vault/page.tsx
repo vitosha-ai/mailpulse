@@ -62,6 +62,14 @@ const FROM_PRESETS: { label: string; token: string }[] = [
   { label: "Campaign pulls", token: "campaign" },
 ];
 
+// One-click country presets — multi-select, so US + Canada or US + GCC combine.
+const WHERE_PRESETS: { label: string; countries: string }[] = [
+  { label: "US", countries: "United States" },
+  { label: "Canada", countries: "Canada" },
+  { label: "GCC", countries: "United Arab Emirates,Saudi Arabia,Qatar,Kuwait,Bahrain,Oman" },
+  { label: "UK · Europe", countries: "United Kingdom,Ireland,Netherlands,Germany,France,Spain,Italy,Belgium,Switzerland,Sweden,Denmark,Norway,Finland,Poland,Portugal,Austria" },
+];
+
 function n(v: number | string | null | undefined) {
   return v == null ? "–" : Number(v).toLocaleString("en-US");
 }
@@ -172,12 +180,13 @@ export default function VaultPage() {
   }, [load]);
 
   const apply = (f?: Filters) => { const next = f ?? filters; setFilters(next); setApplied(next); load(next, 0); };
-  const reset = () => { setSelRoles([]); setSelFroms([]); setFilters(EMPTY); setApplied(EMPTY); load(EMPTY, 0); };
+  const reset = () => { setSelRoles([]); setSelFroms([]); setSelWheres([]); setFilters(EMPTY); setApplied(EMPTY); load(EMPTY, 0); };
   const set = (k: keyof Filters, v: string | boolean) => setFilters((f) => ({ ...f, [k]: v }));
 
-  // Multi-select chips: several Who sets or several From sources combine as OR.
+  // Multi-select chips: several Who sets, From sources or Where regions combine as OR.
   const [selRoles, setSelRoles] = useState<string[]>([]);
   const [selFroms, setSelFroms] = useState<string[]>([]);
+  const [selWheres, setSelWheres] = useState<string[]>([]);
 
   const toggleRole = (label: string) => {
     const next = selRoles.includes(label) ? selRoles.filter((l) => l !== label) : [...selRoles, label];
@@ -189,6 +198,12 @@ export default function VaultPage() {
     const next = selFroms.includes(token) ? selFroms.filter((t) => t !== token) : [...selFroms, token];
     setSelFroms(next);
     apply({ ...filters, froms: next.join("|"), source: "", campaign: "" });
+  };
+  const toggleWhere = (label: string) => {
+    const next = selWheres.includes(label) ? selWheres.filter((l) => l !== label) : [...selWheres, label];
+    setSelWheres(next);
+    const countries = WHERE_PRESETS.filter((p) => next.includes(p.label)).map((p) => p.countries).join(",");
+    apply({ ...filters, countries, country: "" });
   };
   const toggleVerified = () =>
     apply({ ...filters, email_statuses: filters.email_statuses === "verified" ? "" : "verified" });
@@ -298,6 +313,9 @@ export default function VaultPage() {
             <span className="mx-1 text-slate-200">|</span>
             <span className="font-mono text-[10px] font-semibold uppercase tracking-widest text-slate-400">From</span>
             {FROM_PRESETS.map((p) => chip(p.label, selFroms.includes(p.token), () => toggleFrom(p.token)))}
+            <span className="mx-1 text-slate-200">|</span>
+            <span className="font-mono text-[10px] font-semibold uppercase tracking-widest text-slate-400">Where</span>
+            {WHERE_PRESETS.map((p) => chip(p.label, selWheres.includes(p.label), () => toggleWhere(p.label)))}
             <span className="mx-1 text-slate-200">|</span>
             {chip("✓ Verified only", filters.email_statuses === "verified", toggleVerified)}
             <button
