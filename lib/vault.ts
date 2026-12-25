@@ -296,7 +296,7 @@ export async function stats() {
   const [s, bySource, byCountry] = await Promise.all([
     rest<Record<string, number>[]>("vault_stats?select=*"),
     rest<Record<string, unknown>[]>("vault_by_source?select=*"),
-    rest<{ country: string; n: number }[]>("vault_by_country?select=*&limit=12"),
+    rest<{ country: string; n: number }[]>("vault_by_country?select=*&limit=100"),
   ]);
   return { totals: s.data[0] ?? null, by_source: bySource.data, by_country: byCountry.data };
 }

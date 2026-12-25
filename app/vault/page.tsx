@@ -180,13 +180,20 @@ export default function VaultPage() {
   }, [load]);
 
   const apply = (f?: Filters) => { const next = f ?? filters; setFilters(next); setApplied(next); load(next, 0); };
-  const reset = () => { setSelRoles([]); setSelFroms([]); setSelWheres([]); setFilters(EMPTY); setApplied(EMPTY); load(EMPTY, 0); };
+  const reset = () => { setSelRoles([]); setSelFroms([]); setFilters(EMPTY); setApplied(EMPTY); load(EMPTY, 0); };
   const set = (k: keyof Filters, v: string | boolean) => setFilters((f) => ({ ...f, [k]: v }));
 
   // Multi-select chips: several Who sets, From sources or Where regions combine as OR.
   const [selRoles, setSelRoles] = useState<string[]>([]);
   const [selFroms, setSelFroms] = useState<string[]>([]);
-  const [selWheres, setSelWheres] = useState<string[]>([]);
+  const [showCountries, setShowCountries] = useState(false);
+
+  // The selected countries live in filters.countries (comma-separated); both the
+  // Where chips and the All-countries dropdown read and write that one list.
+  const selCountries = filters.countries.split(",").map((s) => s.trim()).filter(Boolean);
+  const applyCountries = (list: string[]) => apply({ ...filters, countries: list.join(","), country: "" });
+  const toggleCountry = (name: string) =>
+    applyCountries(selCountries.includes(name) ? selCountries.filter((c) => c !== name) : [...selCountries, name]);
 
   const toggleRole = (label: string) => {
     const next = selRoles.includes(label) ? selRoles.filter((l) => l !== label) : [...selRoles, label];
@@ -199,11 +206,15 @@ export default function VaultPage() {
     setSelFroms(next);
     apply({ ...filters, froms: next.join("|"), source: "", campaign: "" });
   };
-  const toggleWhere = (label: string) => {
-    const next = selWheres.includes(label) ? selWheres.filter((l) => l !== label) : [...selWheres, label];
-    setSelWheres(next);
-    const countries = WHERE_PRESETS.filter((p) => next.includes(p.label)).map((p) => p.countries).join(",");
-    apply({ ...filters, countries, country: "" });
+  // A region chip is "on" when every one of its countries is selected.
+  const whereActive = (p: { countries: string }) => p.countries.split(",").every((c) => selCountries.includes(c));
+  const toggleWhere = (p: { countries: string }) => {
+    const group = p.countries.split(",");
+    applyCountries(
+      whereActive(p)
+        ? selCountries.filter((c) => !group.includes(c))
+        : [...selCountries, ...group.filter((c) => !selCountries.includes(c))]
+    );
   };
   const toggleVerified = () =>
     apply({ ...filters, email_statuses: filters.email_statuses === "verified" ? "" : "verified" });
@@ -315,7 +326,37 @@ export default function VaultPage() {
             {FROM_PRESETS.map((p) => chip(p.label, selFroms.includes(p.token), () => toggleFrom(p.token)))}
             <span className="mx-1 text-slate-200">|</span>
             <span className="font-mono text-[10px] font-semibold uppercase tracking-widest text-slate-400">Where</span>
-            {WHERE_PRESETS.map((p) => chip(p.label, selWheres.includes(p.label), () => toggleWhere(p.label)))}
+            {WHERE_PRESETS.map((p) => chip(p.label, whereActive(p), () => toggleWhere(p)))}
+            <span className="relative">
+              <button
+                onClick={() => setShowCountries((v) => !v)}
+                className={`rounded-full border px-2.5 py-0.5 text-xs font-medium transition ${
+                  selCountries.length
+                    ? "border-brand bg-brand/10 text-brand"
+                    : "border-slate-300 bg-white text-slate-600 hover:border-brand hover:text-brand"
+                }`}
+              >
+                All countries{selCountries.length ? ` · ${selCountries.length}` : ""} ▾
+              </button>
+              {showCountries && (
+                <span className="absolute left-0 top-7 z-20 block max-h-72 w-64 overflow-y-auto rounded-xl border border-slate-200 bg-white p-2 shadow-lg">
+                  {(stats?.by_country ?? [])
+                    .filter((c) => c.country && c.country !== "(unknown)" && c.country !== "Country")
+                    .map((c) => (
+                      <label key={c.country} className="flex cursor-pointer items-center justify-between gap-2 rounded px-2 py-1 text-xs text-slate-700 hover:bg-slate-50">
+                        <span className="flex items-center gap-2">
+                          <input type="checkbox" checked={selCountries.includes(c.country)} onChange={() => toggleCountry(c.country)} />
+                          {c.country}
+                        </span>
+                        <span className="text-slate-400">{n(c.n)}</span>
+                      </label>
+                    ))}
+                  <button onClick={() => { applyCountries([]); setShowCountries(false); }} className="mt-1 w-full rounded px-2 py-1 text-left text-xs font-medium text-slate-400 hover:text-slate-700">
+                    Clear countries
+                  </button>
+                </span>
+              )}
+            </span>
             <span className="mx-1 text-slate-200">|</span>
             {chip("✓ Verified only", filters.email_statuses === "verified", toggleVerified)}
             <button
@@ -409,7 +450,7 @@ export default function VaultPage() {
                       : <span className="text-slate-400">{r.email_status ?? ""}</span>}
                   </td>
                   <td className="truncate px-2 py-0.5 font-mono text-[11px] text-slate-600">{r.phone ?? ""}</td>
-                  <td className="truncate px-2 py-0.5 text-slate-600" title={[r.city, r.state, r.country].filter(Boolean).join(", ")}>{[r.city, r.state].filter(Boolean).join(", ") || r.country}</td>
+                  <td className="truncate px-2 py-0.5 text-slate-600" title={[r.city, r.state, r.country].filter(Boolean).join(", ")}>{[r.city, r.state, r.country === "United States" ? "US" : r.country].filter(Boolean).join(", ")}</td>
                   <td className="truncate px-2 py-0.5 text-slate-600">{SOURCE_LABEL[r.first_source ?? ""] ?? r.first_source}</td>
                   <td className="truncate px-2 py-0.5 text-slate-500" title={r.first_campaign ?? ""}>{r.first_campaign}</td>
                   <td className="truncate px-2 py-0.5 text-slate-500">{day(r.first_seen)}</td>
