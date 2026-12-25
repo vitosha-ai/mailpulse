@@ -40,7 +40,8 @@ type Stats = {
 
 const EMPTY = {
   q: "", titles: "", title: "", company: "", domain: "", country: "", state: "",
-  source: "", campaign: "", email_status: "verified", has_phone: false, has_email: false,
+  source: "", campaign: "", email_status: "", has_phone: false, has_email: false,
+  froms: "", email_statuses: "verified", countries: "", states: "", industries: "", campaigns: "",
 };
 type Filters = typeof EMPTY;
 const PAGE = 100;
@@ -53,11 +54,12 @@ const ROLE_PRESETS: { label: string; titles: string }[] = [
   { label: "M365 / Copilot", titles: "Collaboration,Digital Workplace,Modern Work,Microsoft 365,End User,Workplace Technology,IT Manager,Systems Administrator" },
 ];
 
-// One-click "where it came from" presets.
-const FROM_PRESETS: { label: string; source?: string; campaign?: string }[] = [
-  { label: "Team uploads", campaign: "team-upload" },
-  { label: "Apollo account", source: "apollo" },
-  { label: "Nightly agents", source: "agent" },
+// One-click "where it came from" presets (token understood by the froms= param).
+const FROM_PRESETS: { label: string; token: string }[] = [
+  { label: "Team uploads", token: "team-upload" },
+  { label: "Apollo account", token: "apollo" },
+  { label: "Nightly agents", token: "agent" },
+  { label: "Campaign pulls", token: "campaign" },
 ];
 
 function n(v: number | string | null | undefined) {
@@ -71,11 +73,12 @@ const SOURCE_LABEL: Record<string, string> = { apollo: "Apollo (saved)", campaig
 // Table columns: label + default width (%). Widths become px once the user
 // drags a column edge, and persist per browser.
 const COLS: { label: string; w: string }[] = [
-  { label: "Name", w: "12%" }, { label: "Title", w: "18%" }, { label: "Company", w: "16%" },
-  { label: "Email", w: "19%" }, { label: "Phone", w: "9%" }, { label: "Location", w: "11%" },
-  { label: "Source", w: "10%" }, { label: "Since", w: "5%" },
+  { label: "Name", w: "10%" }, { label: "Title", w: "13%" }, { label: "Company", w: "11%" },
+  { label: "Industry", w: "8%" }, { label: "Size", w: "4%" }, { label: "Email", w: "14%" },
+  { label: "Status", w: "5%" }, { label: "Phone", w: "7%" }, { label: "Location", w: "8%" },
+  { label: "Source", w: "6%" }, { label: "Campaign", w: "10%" }, { label: "Since", w: "4%" },
 ];
-const COL_STORE = "vault-col-px";
+const COL_STORE = "vault-col-px-v2";
 
 export default function VaultPage() {
   const [filters, setFilters] = useState<Filters>(EMPTY);
@@ -169,17 +172,26 @@ export default function VaultPage() {
   }, [load]);
 
   const apply = (f?: Filters) => { const next = f ?? filters; setFilters(next); setApplied(next); load(next, 0); };
-  const reset = () => { setFilters(EMPTY); setApplied(EMPTY); load(EMPTY, 0); };
+  const reset = () => { setSelRoles([]); setSelFroms([]); setFilters(EMPTY); setApplied(EMPTY); load(EMPTY, 0); };
   const set = (k: keyof Filters, v: string | boolean) => setFilters((f) => ({ ...f, [k]: v }));
 
-  const toggleRole = (titles: string) =>
-    apply({ ...filters, titles: filters.titles === titles ? "" : titles });
-  const toggleFrom = (p: { source?: string; campaign?: string }) => {
-    const on = filters.source === (p.source ?? "") && filters.campaign === (p.campaign ?? "") && (p.source || p.campaign);
-    apply({ ...filters, source: on ? "" : p.source ?? "", campaign: on ? "" : p.campaign ?? "" });
+  // Multi-select chips: several Who sets or several From sources combine as OR.
+  const [selRoles, setSelRoles] = useState<string[]>([]);
+  const [selFroms, setSelFroms] = useState<string[]>([]);
+
+  const toggleRole = (label: string) => {
+    const next = selRoles.includes(label) ? selRoles.filter((l) => l !== label) : [...selRoles, label];
+    setSelRoles(next);
+    const titles = ROLE_PRESETS.filter((p) => next.includes(p.label)).map((p) => p.titles).join(",");
+    apply({ ...filters, titles });
+  };
+  const toggleFrom = (token: string) => {
+    const next = selFroms.includes(token) ? selFroms.filter((t) => t !== token) : [...selFroms, token];
+    setSelFroms(next);
+    apply({ ...filters, froms: next.join("|"), source: "", campaign: "" });
   };
   const toggleVerified = () =>
-    apply({ ...filters, email_status: filters.email_status === "verified" ? "" : "verified" });
+    apply({ ...filters, email_statuses: filters.email_statuses === "verified" ? "" : "verified" });
 
   const syncAgents = async () => {
     setSyncMsg("Syncing agent leads…");
@@ -282,18 +294,12 @@ export default function VaultPage() {
 
           <div className="mt-2 flex flex-wrap items-center gap-1.5">
             <span className="font-mono text-[10px] font-semibold uppercase tracking-widest text-slate-400">Who</span>
-            {ROLE_PRESETS.map((p) => chip(p.label, filters.titles === p.titles, () => toggleRole(p.titles)))}
+            {ROLE_PRESETS.map((p) => chip(p.label, selRoles.includes(p.label), () => toggleRole(p.label)))}
             <span className="mx-1 text-slate-200">|</span>
             <span className="font-mono text-[10px] font-semibold uppercase tracking-widest text-slate-400">From</span>
-            {FROM_PRESETS.map((p) =>
-              chip(
-                p.label,
-                filters.source === (p.source ?? "") && filters.campaign === (p.campaign ?? "") && Boolean(p.source || p.campaign),
-                () => toggleFrom(p)
-              )
-            )}
+            {FROM_PRESETS.map((p) => chip(p.label, selFroms.includes(p.token), () => toggleFrom(p.token)))}
             <span className="mx-1 text-slate-200">|</span>
-            {chip("✓ Verified only", filters.email_status === "verified", toggleVerified)}
+            {chip("✓ Verified only", filters.email_statuses === "verified", toggleVerified)}
             <button
               onClick={() => setShowAdvanced((v) => !v)}
               className="text-xs font-medium text-brand hover:underline"
@@ -305,28 +311,37 @@ export default function VaultPage() {
             </button>
           </div>
           {showAdvanced && (
-            <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3">
-              {input("title", "Title contains…")}
-              {input("company", "Company contains…")}
-              {input("domain", "Domain")}
-              {input("country", "Country (exact)", "w-36")}
-              {input("state", "State (exact)", "w-32")}
-              <select value={filters.source} onChange={(e) => set("source", e.target.value)} className="rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm text-slate-700">
-                <option value="">Any source</option>
-                <option value="apollo">Apollo (saved)</option>
-                <option value="campaign">Campaign pull</option>
-                <option value="agent">Research agent</option>
-              </select>
-              {input("campaign", "Campaign / segment", "w-40")}
-              <select value={filters.email_status} onChange={(e) => set("email_status", e.target.value)} className="rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm text-slate-700">
-                <option value="">Any email status</option>
-                <option value="verified">Verified</option>
-                <option value="unverified">Unverified</option>
-                <option value="unavailable">Unavailable</option>
-              </select>
-              <label className="flex items-center gap-1 text-sm text-slate-600"><input type="checkbox" checked={filters.has_email} onChange={(e) => set("has_email", e.target.checked)} /> has email</label>
-              <label className="flex items-center gap-1 text-sm text-slate-600"><input type="checkbox" checked={filters.has_phone} onChange={(e) => set("has_phone", e.target.checked)} /> has phone</label>
-              <button onClick={() => apply()} className="rounded-lg bg-brand px-4 py-1.5 text-sm font-semibold text-white shadow-sm hover:bg-brand-dark">Apply</button>
+            <div className="mt-3 border-t border-slate-100 pt-3">
+              <div className="flex flex-wrap items-center gap-2">
+                {input("title", "Title contains…")}
+                {input("company", "Company contains…")}
+                {input("domain", "Domain")}
+                {input("countries", "Countries (comma-sep)", "w-44")}
+                {input("states", "States (comma-sep)", "w-40")}
+                {input("industries", "Industries (comma-sep)", "w-44")}
+                {input("campaigns", "Campaigns (comma-sep)", "w-44")}
+              </div>
+              <div className="mt-2 flex flex-wrap items-center gap-3">
+                <span className="font-mono text-[10px] font-semibold uppercase tracking-widest text-slate-400">Email status</span>
+                {(["verified", "unverified", "unavailable"] as const).map((s) => {
+                  const sel = filters.email_statuses.split(",").filter(Boolean);
+                  const on = sel.includes(s);
+                  return (
+                    <label key={s} className="flex items-center gap-1 text-sm text-slate-600">
+                      <input
+                        type="checkbox"
+                        checked={on}
+                        onChange={() => set("email_statuses", (on ? sel.filter((x) => x !== s) : [...sel, s]).join(","))}
+                      />
+                      {s}
+                    </label>
+                  );
+                })}
+                <span className="mx-1 text-slate-200">|</span>
+                <label className="flex items-center gap-1 text-sm text-slate-600"><input type="checkbox" checked={filters.has_email} onChange={(e) => set("has_email", e.target.checked)} /> has email</label>
+                <label className="flex items-center gap-1 text-sm text-slate-600"><input type="checkbox" checked={filters.has_phone} onChange={(e) => set("has_phone", e.target.checked)} /> has phone</label>
+                <button onClick={() => apply()} className="ml-auto rounded-lg bg-brand px-4 py-1.5 text-sm font-semibold text-white shadow-sm hover:bg-brand-dark">Apply</button>
+              </div>
             </div>
           )}
         </div>
@@ -363,19 +378,27 @@ export default function VaultPage() {
                   </td>
                   <td className="truncate px-2 py-0.5 text-slate-700" title={r.title ?? ""}>{r.title}</td>
                   <td className="truncate px-2 py-0.5 text-slate-700" title={`${r.company ?? ""} ${r.domain ?? ""}`}>{r.company}{r.domain ? <span className="ml-1 text-[10px] text-slate-400">{r.domain}</span> : null}</td>
+                  <td className="truncate px-2 py-0.5 text-slate-600" title={r.industry ?? ""}>{r.industry}</td>
+                  <td className="truncate px-2 py-0.5 text-right text-slate-600">{r.employees != null ? n(r.employees) : ""}</td>
                   <td className="truncate px-2 py-0.5 font-mono text-[11px]">
                     {r.email ? (
                       <span className={r.unsubscribed ? "text-red-500 line-through" : r.email_status === "verified" ? "text-emerald-700" : "text-slate-600"} title={r.unsubscribed ? "unsubscribed" : `${r.email} · ${r.email_status ?? ""}`}>{r.email}</span>
                     ) : <span className="text-slate-300">—</span>}
                   </td>
+                  <td className="truncate px-2 py-0.5">
+                    {r.unsubscribed ? <span className="text-red-500">unsub</span>
+                      : r.email_status === "verified" ? <span className="text-emerald-600">✓ verified</span>
+                      : <span className="text-slate-400">{r.email_status ?? ""}</span>}
+                  </td>
                   <td className="truncate px-2 py-0.5 font-mono text-[11px] text-slate-600">{r.phone ?? ""}</td>
                   <td className="truncate px-2 py-0.5 text-slate-600" title={[r.city, r.state, r.country].filter(Boolean).join(", ")}>{[r.city, r.state].filter(Boolean).join(", ") || r.country}</td>
-                  <td className="truncate px-2 py-0.5 text-slate-600" title={`${SOURCE_LABEL[r.first_source ?? ""] ?? r.first_source ?? ""} ${r.first_campaign ?? ""}`}>{r.first_campaign || (SOURCE_LABEL[r.first_source ?? ""] ?? r.first_source)}</td>
+                  <td className="truncate px-2 py-0.5 text-slate-600">{SOURCE_LABEL[r.first_source ?? ""] ?? r.first_source}</td>
+                  <td className="truncate px-2 py-0.5 text-slate-500" title={r.first_campaign ?? ""}>{r.first_campaign}</td>
                   <td className="truncate px-2 py-0.5 text-slate-500">{day(r.first_seen)}</td>
                 </tr>
               ))}
               {!loading && rows.length === 0 && configured && (
-                <tr><td colSpan={8} className="px-2 py-6 text-center text-sm text-slate-400">No contacts match.</td></tr>
+                <tr><td colSpan={COLS.length} className="px-2 py-6 text-center text-sm text-slate-400">No contacts match.</td></tr>
               )}
             </tbody>
           </table>

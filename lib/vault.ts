@@ -214,6 +214,8 @@ export async function knownPersonIds(ids: string[]): Promise<Set<string>> {
 export type SearchParams = {
   q?: string; title?: string; titles?: string; company?: string; domain?: string; country?: string; state?: string;
   source?: string; campaign?: string; email_status?: string; has_phone?: boolean; has_email?: boolean;
+  // Multi-select variants: comma-separated lists (froms is |-separated tokens).
+  froms?: string; email_statuses?: string; countries?: string; states?: string; industries?: string; campaigns?: string;
   limit?: number; offset?: number;
 };
 
@@ -237,9 +239,32 @@ export function filterQuery(p: SearchParams): string[] {
     const parts = p.titles.split(",").map((t) => esc(t)).filter(Boolean);
     if (parts.length) orGroups.push(`or(${parts.map((t) => `title.ilike.*${t}*`).join(",")})`);
   }
+  if (p.froms) {
+    // Provenance chips: team-upload matches the campaign label, the rest match first_source.
+    const conds = p.froms.split("|").map((t) => t.trim()).filter(Boolean).map((t) =>
+      t === "team-upload" ? "first_campaign.ilike.*team-upload*" : `first_source.eq.${encodeURIComponent(t)}`);
+    if (conds.length) orGroups.push(`or(${conds.join(",")})`);
+  }
+  if (p.industries) {
+    const parts = p.industries.split(",").map((t) => esc(t)).filter(Boolean);
+    if (parts.length) orGroups.push(`or(${parts.map((t) => `industry.ilike.*${t}*`).join(",")})`);
+  }
+  if (p.campaigns) {
+    const parts = p.campaigns.split(",").map((t) => esc(t)).filter(Boolean);
+    if (parts.length) orGroups.push(`or(${parts.map((t) => `first_campaign.ilike.*${t}*`).join(",")})`);
+  }
   // PostgREST: one or-group goes as ?or=, several must nest under ?and=.
   if (orGroups.length === 1) f.push(`or=${orGroups[0].slice(2)}`);
   else if (orGroups.length > 1) f.push(`and=(${orGroups.join(",")})`);
+  const inList = (col: string, v?: string) => {
+    if (!v) return;
+    const parts = v.split(",").map((s) => s.trim()).filter(Boolean)
+      .map((s) => encodeURIComponent(`"${s.replace(/["()\\]/g, "")}"`));
+    if (parts.length) f.push(`${col}=in.(${parts.join(",")})`);
+  };
+  inList("country", p.countries);
+  inList("state", p.states);
+  inList("email_status", p.email_statuses);
   if (p.title) f.push(`title=ilike.*${esc(p.title)}*`);
   if (p.company) f.push(`company=ilike.*${esc(p.company)}*`);
   if (p.domain) f.push(`domain=ilike.*${esc(p.domain)}*`);
