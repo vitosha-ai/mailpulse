@@ -43,7 +43,7 @@ const EMPTY = {
   source: "", campaign: "", email_status: "verified", has_phone: false, has_email: false,
 };
 type Filters = typeof EMPTY;
-const PAGE = 50;
+const PAGE = 100;
 
 // One-click role presets (same title sets as the team's Apollo links).
 const ROLE_PRESETS: { label: string; titles: string }[] = [
@@ -144,7 +144,7 @@ export default function VaultPage() {
     <button
       key={label}
       onClick={onClick}
-      className={`rounded-full border px-3.5 py-1.5 text-sm font-medium transition ${
+      className={`rounded-full border px-2.5 py-0.5 text-xs font-medium transition ${
         active
           ? "border-brand bg-brand text-white shadow-sm"
           : "border-slate-300 bg-white text-slate-600 hover:border-brand hover:text-brand"
@@ -167,27 +167,25 @@ export default function VaultPage() {
   return (
     <div className="min-h-screen bg-slate-50 bg-[radial-gradient(ellipse_60%_40%_at_50%_-10%,rgba(11,64,176,0.14),transparent)] text-slate-800">
       <div className="mx-auto max-w-7xl p-6">
-        <header className="mb-5 flex items-center justify-between">
-          <div>
-            <h1 className="bg-gradient-to-r from-brand via-brand-light to-brand-dark bg-clip-text text-2xl font-bold tracking-tight text-transparent">
-              Contact Vault
-            </h1>
-            <p className="mt-1 font-mono text-xs uppercase tracking-[0.2em] text-slate-400">
-              every person we have paid for · search · download · never pay twice
-            </p>
-          </div>
+        <header className="mb-3 flex items-center justify-between">
+          <h1 className="bg-gradient-to-r from-brand via-brand-light to-brand-dark bg-clip-text text-xl font-bold tracking-tight text-transparent">
+            Contact Vault
+            <span className="ml-3 font-mono text-[10px] font-normal uppercase tracking-[0.2em] text-slate-400">
+              every person we have paid for · never pay twice
+            </span>
+          </h1>
           <div className="flex items-center gap-2">
             <button
               onClick={syncAgents}
               disabled={configured === false}
               title="Copy the research agents' leads (Outbound) into the vault"
-              className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-600 shadow-sm transition hover:border-slate-400 hover:text-slate-900 disabled:opacity-50"
+              className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 shadow-sm transition hover:border-slate-400 hover:text-slate-900 disabled:opacity-50"
             >
               ⟳ Sync agent leads
             </button>
             <a
               href="/fleet"
-              className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-600 shadow-sm transition hover:border-slate-400 hover:text-slate-900"
+              className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 shadow-sm transition hover:border-slate-400 hover:text-slate-900"
             >
               ← Dashboard
             </a>
@@ -205,36 +203,35 @@ export default function VaultPage() {
         {syncMsg && <div className="mb-4 rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm text-slate-700">{syncMsg}</div>}
 
         {/* The one card an SDR needs */}
-        <div className="mb-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+        <div className="mb-3 rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
             <input
               value={filters.q}
               onChange={(e) => set("q", e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && apply()}
               placeholder="Search anything — name, job title, company or email…"
               autoFocus
-              className="w-full flex-1 rounded-xl border border-slate-300 bg-white px-4 py-3 text-base text-slate-800 placeholder:text-slate-400 focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
+              className="w-full flex-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-800 placeholder:text-slate-400 focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
             />
             <button
               onClick={() => apply()}
-              className="rounded-xl bg-brand px-6 py-3 text-base font-semibold text-white shadow-sm transition hover:bg-brand-dark"
+              className="rounded-lg bg-brand px-5 py-1.5 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-dark"
             >
               Search
             </button>
             <a
               href={exportHref}
               title="Download the current result as a CSV (up to 50,000 rows) — ready for Smartlead or Excel"
-              className="rounded-xl border-2 border-brand bg-white px-6 py-3 text-center text-base font-semibold text-brand shadow-sm transition hover:bg-brand hover:text-white"
+              className="rounded-lg border-2 border-brand bg-white px-5 py-1.5 text-center text-sm font-semibold text-brand shadow-sm transition hover:bg-brand hover:text-white"
             >
               ⤓ Download CSV{total != null ? ` · ${n(Math.min(total, 50000))}` : ""}
             </a>
           </div>
 
-          <div className="mt-4 flex flex-wrap items-center gap-2">
+          <div className="mt-2 flex flex-wrap items-center gap-1.5">
             <span className="font-mono text-[10px] font-semibold uppercase tracking-widest text-slate-400">Who</span>
             {ROLE_PRESETS.map((p) => chip(p.label, filters.titles === p.titles, () => toggleRole(p.titles)))}
-          </div>
-          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <span className="mx-1 text-slate-200">|</span>
             <span className="font-mono text-[10px] font-semibold uppercase tracking-widest text-slate-400">From</span>
             {FROM_PRESETS.map((p) =>
               chip(
@@ -244,18 +241,17 @@ export default function VaultPage() {
               )
             )}
             <span className="mx-1 text-slate-200">|</span>
-            {chip("✓ Verified emails only", filters.email_status === "verified", toggleVerified)}
-            <button onClick={reset} className="ml-auto text-sm font-medium text-slate-400 transition hover:text-slate-700">
+            {chip("✓ Verified only", filters.email_status === "verified", toggleVerified)}
+            <button
+              onClick={() => setShowAdvanced((v) => !v)}
+              className="text-xs font-medium text-brand hover:underline"
+            >
+              {showAdvanced ? "Advanced ▴" : "Advanced ▾"}
+            </button>
+            <button onClick={reset} className="ml-auto text-xs font-medium text-slate-400 transition hover:text-slate-700">
               Clear all
             </button>
           </div>
-
-          <button
-            onClick={() => setShowAdvanced((v) => !v)}
-            className="mt-3 text-xs font-medium text-brand hover:underline"
-          >
-            {showAdvanced ? "Hide advanced filters ▴" : "Advanced filters ▾"}
-          </button>
           {showAdvanced && (
             <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3">
               {input("title", "Title contains…")}
@@ -287,39 +283,39 @@ export default function VaultPage() {
 
         {/* Results */}
         <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">
-          <table className="w-full text-sm">
+          <table className="w-full table-fixed text-xs">
             <thead className="bg-slate-50 text-left font-mono text-[10px] uppercase tracking-widest text-slate-500">
               <tr>
-                <th className="px-3 py-2">Name</th><th className="px-3 py-2">Title</th><th className="px-3 py-2">Company</th>
-                <th className="px-3 py-2">Email</th><th className="px-3 py-2">Phone</th><th className="px-3 py-2">Location</th>
-                <th className="px-3 py-2">Source</th><th className="px-3 py-2">Since</th>
+                <th className="w-[12%] px-2 py-1.5">Name</th><th className="w-[18%] px-2 py-1.5">Title</th><th className="w-[16%] px-2 py-1.5">Company</th>
+                <th className="w-[19%] px-2 py-1.5">Email</th><th className="w-[9%] px-2 py-1.5">Phone</th><th className="w-[11%] px-2 py-1.5">Location</th>
+                <th className="w-[10%] px-2 py-1.5">Source</th><th className="w-[5%] px-2 py-1.5">Since</th>
               </tr>
             </thead>
             <tbody>
               {rows.map((r) => (
                 <tr key={r.id} className="border-t border-slate-100 hover:bg-slate-50">
-                  <td className="px-3 py-1.5 font-medium text-slate-900">
+                  <td className="truncate px-2 py-0.5 font-medium text-slate-900" title={`${r.first_name ?? ""} ${r.last_name ?? ""}`}>
                     {r.linkedin_url ? <a href={r.linkedin_url} target="_blank" rel="noreferrer" className="hover:text-brand">{r.first_name} {r.last_name}</a> : <>{r.first_name} {r.last_name}</>}
                   </td>
-                  <td className="px-3 py-1.5 text-slate-700">{r.title}</td>
-                  <td className="px-3 py-1.5 text-slate-700">{r.company}{r.domain ? <span className="ml-1 text-xs text-slate-400">{r.domain}</span> : null}</td>
-                  <td className="px-3 py-1.5 font-mono text-xs">
+                  <td className="truncate px-2 py-0.5 text-slate-700" title={r.title ?? ""}>{r.title}</td>
+                  <td className="truncate px-2 py-0.5 text-slate-700" title={`${r.company ?? ""} ${r.domain ?? ""}`}>{r.company}{r.domain ? <span className="ml-1 text-[10px] text-slate-400">{r.domain}</span> : null}</td>
+                  <td className="truncate px-2 py-0.5 font-mono text-[11px]">
                     {r.email ? (
-                      <span className={r.unsubscribed ? "text-red-500 line-through" : r.email_status === "verified" ? "text-emerald-700" : "text-slate-600"} title={r.unsubscribed ? "unsubscribed" : r.email_status ?? ""}>{r.email}</span>
+                      <span className={r.unsubscribed ? "text-red-500 line-through" : r.email_status === "verified" ? "text-emerald-700" : "text-slate-600"} title={r.unsubscribed ? "unsubscribed" : `${r.email} · ${r.email_status ?? ""}`}>{r.email}</span>
                     ) : <span className="text-slate-300">—</span>}
                   </td>
-                  <td className="px-3 py-1.5 font-mono text-xs text-slate-600">{r.phone ?? ""}</td>
-                  <td className="px-3 py-1.5 text-xs text-slate-600">{[r.city, r.state, r.country].filter(Boolean).join(", ")}</td>
-                  <td className="px-3 py-1.5 text-xs text-slate-600">{SOURCE_LABEL[r.first_source ?? ""] ?? r.first_source}{r.first_campaign ? <span className="block text-slate-400">{r.first_campaign}</span> : null}</td>
-                  <td className="px-3 py-1.5 text-xs text-slate-500">{day(r.first_seen)}</td>
+                  <td className="truncate px-2 py-0.5 font-mono text-[11px] text-slate-600">{r.phone ?? ""}</td>
+                  <td className="truncate px-2 py-0.5 text-slate-600" title={[r.city, r.state, r.country].filter(Boolean).join(", ")}>{[r.city, r.state].filter(Boolean).join(", ") || r.country}</td>
+                  <td className="truncate px-2 py-0.5 text-slate-600" title={`${SOURCE_LABEL[r.first_source ?? ""] ?? r.first_source ?? ""} ${r.first_campaign ?? ""}`}>{r.first_campaign || (SOURCE_LABEL[r.first_source ?? ""] ?? r.first_source)}</td>
+                  <td className="truncate px-2 py-0.5 text-slate-500">{day(r.first_seen)}</td>
                 </tr>
               ))}
               {!loading && rows.length === 0 && configured && (
-                <tr><td colSpan={8} className="px-3 py-6 text-center text-sm text-slate-400">No contacts match.</td></tr>
+                <tr><td colSpan={8} className="px-2 py-6 text-center text-sm text-slate-400">No contacts match.</td></tr>
               )}
             </tbody>
           </table>
-          <div className="flex items-center justify-between border-t border-slate-100 px-3 py-2 text-xs text-slate-500">
+          <div className="flex items-center justify-between border-t border-slate-100 px-2 py-1 text-xs text-slate-500">
             <span>{loading ? "Loading…" : total != null ? `${n(offset + 1)}–${n(Math.min(offset + PAGE, total))} of ${n(total)}` : ""}</span>
             <span className="flex gap-2">
               <button disabled={offset === 0 || loading} onClick={() => load(applied, Math.max(0, offset - PAGE))} className="rounded border border-slate-300 px-2 py-1 disabled:opacity-40">‹ Prev</button>
