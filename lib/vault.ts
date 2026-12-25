@@ -212,7 +212,7 @@ export async function knownPersonIds(ids: string[]): Promise<Set<string>> {
 // ---- reading ---------------------------------------------------------------
 
 export type SearchParams = {
-  q?: string; title?: string; company?: string; domain?: string; country?: string; state?: string;
+  q?: string; title?: string; titles?: string; company?: string; domain?: string; country?: string; state?: string;
   source?: string; campaign?: string; email_status?: string; has_phone?: boolean; has_email?: boolean;
   limit?: number; offset?: number;
 };
@@ -227,10 +227,19 @@ function esc(v: string) {
 
 export function filterQuery(p: SearchParams): string[] {
   const f: string[] = [];
+  const orGroups: string[] = [];
   if (p.q) {
     const s = esc(p.q);
-    f.push(`or=(first_name.ilike.*${s}*,last_name.ilike.*${s}*,email.ilike.*${s}*,company.ilike.*${s}*)`);
+    orGroups.push(`or(first_name.ilike.*${s}*,last_name.ilike.*${s}*,email.ilike.*${s}*,company.ilike.*${s}*,title.ilike.*${s}*)`);
   }
+  if (p.titles) {
+    // Preset title sets: comma-separated keywords, matched as an OR group.
+    const parts = p.titles.split(",").map((t) => esc(t)).filter(Boolean);
+    if (parts.length) orGroups.push(`or(${parts.map((t) => `title.ilike.*${t}*`).join(",")})`);
+  }
+  // PostgREST: one or-group goes as ?or=, several must nest under ?and=.
+  if (orGroups.length === 1) f.push(`or=${orGroups[0].slice(2)}`);
+  else if (orGroups.length > 1) f.push(`and=(${orGroups.join(",")})`);
   if (p.title) f.push(`title=ilike.*${esc(p.title)}*`);
   if (p.company) f.push(`company=ilike.*${esc(p.company)}*`);
   if (p.domain) f.push(`domain=ilike.*${esc(p.domain)}*`);

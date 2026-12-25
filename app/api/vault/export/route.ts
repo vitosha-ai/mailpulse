@@ -20,6 +20,7 @@ export async function GET(request: NextRequest) {
   const filters = filterQuery({
     q: sp.get("q") || undefined,
     title: sp.get("title") || undefined,
+    titles: sp.get("titles") || undefined,
     company: sp.get("company") || undefined,
     domain: sp.get("domain") || undefined,
     country: sp.get("country") || undefined,

@@ -4,6 +4,8 @@ import { useCallback, useEffect, useState } from "react";
 
 // Apollo data — the Contact Vault. Every person Vitosha has paid Apollo for,
 // searchable and exportable without going back to Apollo (or paying again).
+// Layout is SDR-first: one search box, one-click preset chips, a big download
+// button. The old field-by-field filters live under "Advanced".
 
 type Row = {
   id: number;
@@ -36,9 +38,27 @@ type Stats = {
   by_country: { country: string; n: number }[];
 };
 
-const EMPTY = { q: "", title: "", company: "", domain: "", country: "", state: "", source: "", campaign: "", email_status: "", has_phone: false, has_email: false };
+const EMPTY = {
+  q: "", titles: "", title: "", company: "", domain: "", country: "", state: "",
+  source: "", campaign: "", email_status: "verified", has_phone: false, has_email: false,
+};
 type Filters = typeof EMPTY;
 const PAGE = 50;
+
+// One-click role presets (same title sets as the team's Apollo links).
+const ROLE_PRESETS: { label: string; titles: string }[] = [
+  { label: "IT leaders", titles: "CIO,CTO,Chief Information,Head of IT,IT Director,VP of IT,Information Technology,Infrastructure" },
+  { label: "Data & AI", titles: "Chief Data,Data Officer,Analytics,Data Engineer,Data Science,Machine Learning,Artificial Intelligence,Business Intelligence" },
+  { label: "ERP · Finance · Ops", titles: "CFO,Chief Financial,Controller,VP Finance,Finance Director,ERP,Supply Chain,COO,Chief Operating,VP Operations,Operations Director" },
+  { label: "M365 / Copilot", titles: "Collaboration,Digital Workplace,Modern Work,Microsoft 365,End User,Workplace Technology,IT Manager,Systems Administrator" },
+];
+
+// One-click "where it came from" presets.
+const FROM_PRESETS: { label: string; source?: string; campaign?: string }[] = [
+  { label: "Team uploads", campaign: "team-upload" },
+  { label: "Apollo account", source: "apollo" },
+  { label: "Nightly agents", source: "agent" },
+];
 
 function n(v: number | string | null | undefined) {
   return v == null ? "–" : Number(v).toLocaleString("en-US");
@@ -59,6 +79,7 @@ export default function VaultPage() {
   const [configured, setConfigured] = useState<boolean | null>(null);
   const [stats, setStats] = useState<Stats | null>(null);
   const [showSources, setShowSources] = useState(false);
+  const [showAdvanced, setShowAdvanced] = useState(false);
   const [syncMsg, setSyncMsg] = useState<string | null>(null);
 
   const qs = useCallback((f: Filters, off: number) => {
@@ -95,9 +116,18 @@ export default function VaultPage() {
     fetch("/api/vault?stats=1").then(async (r) => { if (r.ok) setStats(await r.json()); }).catch(() => {});
   }, [load]);
 
-  const apply = () => { setApplied(filters); load(filters, 0); };
+  const apply = (f?: Filters) => { const next = f ?? filters; setFilters(next); setApplied(next); load(next, 0); };
   const reset = () => { setFilters(EMPTY); setApplied(EMPTY); load(EMPTY, 0); };
   const set = (k: keyof Filters, v: string | boolean) => setFilters((f) => ({ ...f, [k]: v }));
+
+  const toggleRole = (titles: string) =>
+    apply({ ...filters, titles: filters.titles === titles ? "" : titles });
+  const toggleFrom = (p: { source?: string; campaign?: string }) => {
+    const on = filters.source === (p.source ?? "") && filters.campaign === (p.campaign ?? "") && (p.source || p.campaign);
+    apply({ ...filters, source: on ? "" : p.source ?? "", campaign: on ? "" : p.campaign ?? "" });
+  };
+  const toggleVerified = () =>
+    apply({ ...filters, email_status: filters.email_status === "verified" ? "" : "verified" });
 
   const syncAgents = async () => {
     setSyncMsg("Syncing agent leads…");
@@ -109,6 +139,20 @@ export default function VaultPage() {
 
   const exportHref = `/api/vault/export?${qs(applied, 0)}`;
   const t = stats?.totals;
+
+  const chip = (label: string, active: boolean, onClick: () => void) => (
+    <button
+      key={label}
+      onClick={onClick}
+      className={`rounded-full border px-3.5 py-1.5 text-sm font-medium transition ${
+        active
+          ? "border-brand bg-brand text-white shadow-sm"
+          : "border-slate-300 bg-white text-slate-600 hover:border-brand hover:text-brand"
+      }`}
+    >
+      {label}
+    </button>
+  );
 
   const input = (k: keyof Filters, placeholder: string, w = "w-40") => (
     <input
@@ -126,10 +170,10 @@ export default function VaultPage() {
         <header className="mb-5 flex items-center justify-between">
           <div>
             <h1 className="bg-gradient-to-r from-brand via-brand-light to-brand-dark bg-clip-text text-2xl font-bold tracking-tight text-transparent">
-              Apollo data
+              Contact Vault
             </h1>
             <p className="mt-1 font-mono text-xs uppercase tracking-[0.2em] text-slate-400">
-              contact vault · every person we have paid for · search, slice, export
+              every person we have paid for · search · download · never pay twice
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -160,105 +204,83 @@ export default function VaultPage() {
 
         {syncMsg && <div className="mb-4 rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm text-slate-700">{syncMsg}</div>}
 
-        {/* Totals */}
-        <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-          {[
-            ["People", t?.total], ["With email", t?.with_email], ["Verified email", t?.verified],
-            ["With phone", t?.with_phone], ["Companies", t?.companies], ["Unsubscribed", t?.unsubscribed],
-          ].map(([label, v]) => (
-            <div key={label as string} className="rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-sm">
-              <div className="font-mono text-[10px] font-semibold uppercase tracking-widest text-slate-500">{label as string}</div>
-              <div className="mt-1 text-xl font-bold text-slate-900">{n(v as number | null | undefined)}</div>
-            </div>
-          ))}
-        </div>
-
-        {/* Where it came from */}
-        {stats && stats.by_source.length > 0 && (
-          <div className="mb-4">
+        {/* The one card an SDR needs */}
+        <div className="mb-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+            <input
+              value={filters.q}
+              onChange={(e) => set("q", e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && apply()}
+              placeholder="Search anything — name, job title, company or email…"
+              autoFocus
+              className="w-full flex-1 rounded-xl border border-slate-300 bg-white px-4 py-3 text-base text-slate-800 placeholder:text-slate-400 focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
+            />
             <button
-              onClick={() => setShowSources((v) => !v)}
-              className="flex w-full items-center justify-between rounded-xl border border-slate-200 bg-white px-4 py-2.5 shadow-sm transition hover:border-slate-300"
+              onClick={() => apply()}
+              className="rounded-xl bg-brand px-6 py-3 text-base font-semibold text-white shadow-sm transition hover:bg-brand-dark"
             >
-              <span className="flex flex-wrap items-center gap-x-5 gap-y-1 text-xs text-slate-600">
-                <span className="font-mono text-[10px] font-semibold uppercase tracking-widest text-slate-500">Where it came from</span>
-                {["apollo", "campaign", "agent"].map((s) => {
-                  const k = stats.by_source.filter((r) => r.source === s).reduce((a, r) => a + r.n, 0);
-                  return k ? <span key={s}>{SOURCE_LABEL[s]} <b className="text-slate-900">{n(k)}</b></span> : null;
-                })}
-                <span className="hidden sm:inline text-slate-400">
-                  ≈ {n(stats.by_source.reduce((a, r) => a + Number(r.credits_est || 0), 0))} Apollo credits (estimate: 1 per revealed email)
-                </span>
-              </span>
-              <span className="text-[11px] font-medium text-brand">{showSources ? "collapse ▴" : "details ▾"}</span>
+              Search
             </button>
-            {showSources && (
-              <div className="mt-3 grid gap-3 lg:grid-cols-3">
-                <div className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm lg:col-span-2">
-                  <table className="w-full text-xs">
-                    <thead className="text-left font-mono text-[10px] uppercase tracking-widest text-slate-500">
-                      <tr><th className="py-1">Source</th><th>Campaign / segment</th><th className="text-right">People</th><th className="text-right">Credits ≈</th><th className="text-right">First</th><th className="text-right">Last</th></tr>
-                    </thead>
-                    <tbody>
-                      {stats.by_source.map((r, i) => (
-                        <tr key={i} className="border-t border-slate-100">
-                          <td className="py-1">{SOURCE_LABEL[r.source] ?? r.source}</td>
-                          <td className="text-slate-600">{r.campaign || "—"}</td>
-                          <td className="text-right font-semibold">{n(r.n)}</td>
-                          <td className="text-right">{n(r.credits_est)}</td>
-                          <td className="text-right text-slate-500">{day(r.first_at)}</td>
-                          <td className="text-right text-slate-500">{day(r.last_at)}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-                <div className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
-                  <div className="mb-1 font-mono text-[10px] font-semibold uppercase tracking-widest text-slate-500">By country</div>
-                  {stats.by_country.map((c) => (
-                    <div key={c.country} className="flex justify-between border-t border-slate-100 py-1 text-xs">
-                      <button className="text-left text-slate-700 hover:text-brand" onClick={() => { const f = { ...EMPTY, country: c.country }; setFilters(f); setApplied(f); load(f, 0); }}>
-                        {c.country}
-                      </button>
-                      <span className="font-semibold">{n(c.n)}</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* Filters */}
-        <div className="mb-4 rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
-          <div className="flex flex-wrap items-center gap-2">
-            {input("q", "Name, email or company", "w-56")}
-            {input("title", "Title contains…")}
-            {input("company", "Company contains…")}
-            {input("domain", "Domain")}
-            {input("country", "Country (exact)", "w-36")}
-            {input("state", "State (exact)", "w-32")}
-            <select value={filters.source} onChange={(e) => set("source", e.target.value)} className="rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm text-slate-700">
-              <option value="">Any source</option>
-              <option value="apollo">Apollo (saved)</option>
-              <option value="campaign">Campaign pull</option>
-              <option value="agent">Research agent</option>
-            </select>
-            {input("campaign", "Campaign / segment", "w-40")}
-            <select value={filters.email_status} onChange={(e) => set("email_status", e.target.value)} className="rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm text-slate-700">
-              <option value="">Any email status</option>
-              <option value="verified">Verified</option>
-              <option value="unverified">Unverified</option>
-              <option value="unavailable">Unavailable</option>
-            </select>
-            <label className="flex items-center gap-1 text-sm text-slate-600"><input type="checkbox" checked={filters.has_email} onChange={(e) => set("has_email", e.target.checked)} /> has email</label>
-            <label className="flex items-center gap-1 text-sm text-slate-600"><input type="checkbox" checked={filters.has_phone} onChange={(e) => set("has_phone", e.target.checked)} /> has phone</label>
-            <button onClick={apply} className="rounded-lg bg-brand px-4 py-1.5 text-sm font-semibold text-white shadow-sm hover:bg-brand-dark">Search</button>
-            <button onClick={reset} className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-600 hover:border-slate-400">Reset</button>
-            <a href={exportHref} className="ml-auto rounded-lg border border-slate-300 bg-white px-4 py-1.5 text-sm font-medium text-slate-600 shadow-sm hover:border-slate-400 hover:text-slate-900" title="Download the current filter as CSV (up to 50,000 rows)">
-              ⤓ Export CSV{total != null ? ` (${n(Math.min(total, 50000))})` : ""}
+            <a
+              href={exportHref}
+              title="Download the current result as a CSV (up to 50,000 rows) — ready for Smartlead or Excel"
+              className="rounded-xl border-2 border-brand bg-white px-6 py-3 text-center text-base font-semibold text-brand shadow-sm transition hover:bg-brand hover:text-white"
+            >
+              ⤓ Download CSV{total != null ? ` · ${n(Math.min(total, 50000))}` : ""}
             </a>
           </div>
+
+          <div className="mt-4 flex flex-wrap items-center gap-2">
+            <span className="font-mono text-[10px] font-semibold uppercase tracking-widest text-slate-400">Who</span>
+            {ROLE_PRESETS.map((p) => chip(p.label, filters.titles === p.titles, () => toggleRole(p.titles)))}
+          </div>
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <span className="font-mono text-[10px] font-semibold uppercase tracking-widest text-slate-400">From</span>
+            {FROM_PRESETS.map((p) =>
+              chip(
+                p.label,
+                filters.source === (p.source ?? "") && filters.campaign === (p.campaign ?? "") && Boolean(p.source || p.campaign),
+                () => toggleFrom(p)
+              )
+            )}
+            <span className="mx-1 text-slate-200">|</span>
+            {chip("✓ Verified emails only", filters.email_status === "verified", toggleVerified)}
+            <button onClick={reset} className="ml-auto text-sm font-medium text-slate-400 transition hover:text-slate-700">
+              Clear all
+            </button>
+          </div>
+
+          <button
+            onClick={() => setShowAdvanced((v) => !v)}
+            className="mt-3 text-xs font-medium text-brand hover:underline"
+          >
+            {showAdvanced ? "Hide advanced filters ▴" : "Advanced filters ▾"}
+          </button>
+          {showAdvanced && (
+            <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3">
+              {input("title", "Title contains…")}
+              {input("company", "Company contains…")}
+              {input("domain", "Domain")}
+              {input("country", "Country (exact)", "w-36")}
+              {input("state", "State (exact)", "w-32")}
+              <select value={filters.source} onChange={(e) => set("source", e.target.value)} className="rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm text-slate-700">
+                <option value="">Any source</option>
+                <option value="apollo">Apollo (saved)</option>
+                <option value="campaign">Campaign pull</option>
+                <option value="agent">Research agent</option>
+              </select>
+              {input("campaign", "Campaign / segment", "w-40")}
+              <select value={filters.email_status} onChange={(e) => set("email_status", e.target.value)} className="rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm text-slate-700">
+                <option value="">Any email status</option>
+                <option value="verified">Verified</option>
+                <option value="unverified">Unverified</option>
+                <option value="unavailable">Unavailable</option>
+              </select>
+              <label className="flex items-center gap-1 text-sm text-slate-600"><input type="checkbox" checked={filters.has_email} onChange={(e) => set("has_email", e.target.checked)} /> has email</label>
+              <label className="flex items-center gap-1 text-sm text-slate-600"><input type="checkbox" checked={filters.has_phone} onChange={(e) => set("has_phone", e.target.checked)} /> has phone</label>
+              <button onClick={() => apply()} className="rounded-lg bg-brand px-4 py-1.5 text-sm font-semibold text-white shadow-sm hover:bg-brand-dark">Apply</button>
+            </div>
+          )}
         </div>
 
         {error && <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-2 text-sm text-red-700">{error}</div>}
@@ -305,6 +327,74 @@ export default function VaultPage() {
             </span>
           </div>
         </div>
+
+        {/* Totals + provenance (below the work area — context, not controls) */}
+        <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+          {[
+            ["People", t?.total], ["With email", t?.with_email], ["Verified email", t?.verified],
+            ["With phone", t?.with_phone], ["Companies", t?.companies], ["Unsubscribed", t?.unsubscribed],
+          ].map(([label, v]) => (
+            <div key={label as string} className="rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-sm">
+              <div className="font-mono text-[10px] font-semibold uppercase tracking-widest text-slate-500">{label as string}</div>
+              <div className="mt-1 text-xl font-bold text-slate-900">{n(v as number | null | undefined)}</div>
+            </div>
+          ))}
+        </div>
+
+        {stats && stats.by_source.length > 0 && (
+          <div className="mt-4">
+            <button
+              onClick={() => setShowSources((v) => !v)}
+              className="flex w-full items-center justify-between rounded-xl border border-slate-200 bg-white px-4 py-2.5 shadow-sm transition hover:border-slate-300"
+            >
+              <span className="flex flex-wrap items-center gap-x-5 gap-y-1 text-xs text-slate-600">
+                <span className="font-mono text-[10px] font-semibold uppercase tracking-widest text-slate-500">Where it came from</span>
+                {["apollo", "campaign", "agent"].map((s) => {
+                  const k = stats.by_source.filter((r) => r.source === s).reduce((a, r) => a + r.n, 0);
+                  return k ? <span key={s}>{SOURCE_LABEL[s]} <b className="text-slate-900">{n(k)}</b></span> : null;
+                })}
+                <span className="hidden sm:inline text-slate-400">
+                  ≈ {n(stats.by_source.reduce((a, r) => a + Number(r.credits_est || 0), 0))} Apollo credits (estimate: 1 per revealed email)
+                </span>
+              </span>
+              <span className="text-[11px] font-medium text-brand">{showSources ? "collapse ▴" : "details ▾"}</span>
+            </button>
+            {showSources && (
+              <div className="mt-3 grid gap-3 lg:grid-cols-3">
+                <div className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm lg:col-span-2">
+                  <table className="w-full text-xs">
+                    <thead className="text-left font-mono text-[10px] uppercase tracking-widest text-slate-500">
+                      <tr><th className="py-1">Source</th><th>Campaign / segment</th><th className="text-right">People</th><th className="text-right">Credits ≈</th><th className="text-right">First</th><th className="text-right">Last</th></tr>
+                    </thead>
+                    <tbody>
+                      {stats.by_source.map((r, i) => (
+                        <tr key={i} className="border-t border-slate-100">
+                          <td className="py-1">{SOURCE_LABEL[r.source] ?? r.source}</td>
+                          <td className="text-slate-600">{r.campaign || "—"}</td>
+                          <td className="text-right font-semibold">{n(r.n)}</td>
+                          <td className="text-right">{n(r.credits_est)}</td>
+                          <td className="text-right text-slate-500">{day(r.first_at)}</td>
+                          <td className="text-right text-slate-500">{day(r.last_at)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <div className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
+                  <div className="mb-1 font-mono text-[10px] font-semibold uppercase tracking-widest text-slate-500">By country</div>
+                  {stats.by_country.map((c) => (
+                    <div key={c.country} className="flex justify-between border-t border-slate-100 py-1 text-xs">
+                      <button className="text-left text-slate-700 hover:text-brand" onClick={() => apply({ ...EMPTY, country: c.country })}>
+                        {c.country}
+                      </button>
+                      <span className="font-semibold">{n(c.n)}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );
