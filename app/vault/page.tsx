@@ -68,6 +68,15 @@ function day(v: string | null) {
 }
 const SOURCE_LABEL: Record<string, string> = { apollo: "Apollo (saved)", campaign: "Campaign pull", agent: "Research agent" };
 
+// Table columns: label + default width (%). Widths become px once the user
+// drags a column edge, and persist per browser.
+const COLS: { label: string; w: string }[] = [
+  { label: "Name", w: "12%" }, { label: "Title", w: "18%" }, { label: "Company", w: "16%" },
+  { label: "Email", w: "19%" }, { label: "Phone", w: "9%" }, { label: "Location", w: "11%" },
+  { label: "Source", w: "10%" }, { label: "Since", w: "5%" },
+];
+const COL_STORE = "vault-col-px";
+
 export default function VaultPage() {
   const [filters, setFilters] = useState<Filters>(EMPTY);
   const [applied, setApplied] = useState<Filters>(EMPTY);
@@ -81,6 +90,49 @@ export default function VaultPage() {
   const [showSources, setShowSources] = useState(false);
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [syncMsg, setSyncMsg] = useState<string | null>(null);
+  const [colPx, setColPx] = useState<(number | null)[]>(() => COLS.map(() => null));
+
+  useEffect(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(COL_STORE) || "[]");
+      if (Array.isArray(saved) && saved.length === COLS.length) setColPx(saved);
+    } catch {}
+  }, []);
+
+  const saveCols = (w: (number | null)[]) => {
+    setColPx(w);
+    try { localStorage.setItem(COL_STORE, JSON.stringify(w)); } catch {}
+  };
+
+  const startColDrag = (i: number, e: React.MouseEvent) => {
+    e.preventDefault();
+    const th = (e.currentTarget as HTMLElement).closest("th");
+    if (!th) return;
+    const startX = e.clientX;
+    const startW = th.getBoundingClientRect().width;
+    let latest: (number | null)[] = colPx;
+    const move = (ev: MouseEvent) => {
+      setColPx((w) => {
+        const nw = [...w];
+        nw[i] = Math.max(40, Math.round(startW + ev.clientX - startX));
+        latest = nw;
+        return nw;
+      });
+    };
+    const up = () => {
+      window.removeEventListener("mousemove", move);
+      window.removeEventListener("mouseup", up);
+      saveCols(latest);
+    };
+    window.addEventListener("mousemove", move);
+    window.addEventListener("mouseup", up);
+  };
+
+  const resetCol = (i: number) => {
+    const nw = [...colPx];
+    nw[i] = null;
+    saveCols(nw);
+  };
 
   const qs = useCallback((f: Filters, off: number) => {
     const p = new URLSearchParams();
@@ -286,9 +338,21 @@ export default function VaultPage() {
           <table className="w-full table-fixed text-xs">
             <thead className="bg-slate-50 text-left font-mono text-[10px] uppercase tracking-widest text-slate-500">
               <tr>
-                <th className="w-[12%] px-2 py-1.5">Name</th><th className="w-[18%] px-2 py-1.5">Title</th><th className="w-[16%] px-2 py-1.5">Company</th>
-                <th className="w-[19%] px-2 py-1.5">Email</th><th className="w-[9%] px-2 py-1.5">Phone</th><th className="w-[11%] px-2 py-1.5">Location</th>
-                <th className="w-[10%] px-2 py-1.5">Source</th><th className="w-[5%] px-2 py-1.5">Since</th>
+                {COLS.map((c, i) => (
+                  <th
+                    key={c.label}
+                    style={{ width: colPx[i] != null ? `${colPx[i]}px` : c.w }}
+                    className="relative px-2 py-1.5"
+                  >
+                    {c.label}
+                    <span
+                      onMouseDown={(e) => startColDrag(i, e)}
+                      onDoubleClick={() => resetCol(i)}
+                      title="Drag to resize · double-click to reset"
+                      className="absolute -right-1 top-0 z-10 h-full w-2 cursor-col-resize select-none hover:bg-brand/30"
+                    />
+                  </th>
+                ))}
               </tr>
             </thead>
             <tbody>
