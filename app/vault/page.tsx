@@ -304,7 +304,7 @@ export default function VaultPage() {
 
   return (
     <div className="min-h-screen bg-slate-50 bg-[radial-gradient(ellipse_60%_40%_at_50%_-10%,rgba(11,64,176,0.14),transparent)] text-slate-800">
-      <div className="mx-auto max-w-7xl p-6">
+      <div className="mx-auto w-full max-w-none px-4 py-6 2xl:px-6">
         <header className="mb-3 flex items-center justify-between">
           <h1 className="bg-gradient-to-r from-brand via-brand-light to-brand-dark bg-clip-text text-xl font-bold tracking-tight text-transparent">
             Contact Vault
