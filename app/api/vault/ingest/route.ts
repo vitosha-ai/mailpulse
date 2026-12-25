@@ -12,7 +12,21 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
   if (!vaultConfigured()) return NextResponse.json({ error: "Contact Vault not configured" }, { status: 503 });
-  const body = (await request.json()) as { rows?: ContactIn[]; purge_campaign?: string; key_mode?: "email-first" | "linkedin-first" };
+  const body = (await request.json()) as { rows?: ContactIn[]; purge_campaign?: string; key_mode?: "email-first" | "linkedin-first"; cleanup?: string };
+  if (body.cleanup === "msft-enrich-dupes") {
+    // One-off: while the linkedin-first deploy was pending, enrichment emails
+    // landed as NEW email-keyed rows (first_campaign "msft-field-enrich").
+    // Correct enrichment only UPDATES li:* rows (the set-once trigger keeps
+    // their original campaign), so rows with that exact first_campaign are
+    // precisely the duplicates.
+    try {
+      const { purgeExactCampaign } = await import("@/lib/vault");
+      return NextResponse.json({ purged: await purgeExactCampaign("msft-field-enrich") });
+    } catch (e) {
+      const status = e instanceof VaultError ? e.status : 500;
+      return NextResponse.json({ error: (e as Error).message }, { status });
+    }
+  }
   if (body.purge_campaign) {
     // Maintenance: drop identity-less stubs (no email, no LinkedIn) of a
     // superseded pull, e.g. the redacted first pass of the MSFT field list.

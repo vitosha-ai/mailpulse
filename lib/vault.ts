@@ -200,6 +200,16 @@ export async function purgeStubs(campaignLike: string): Promise<number> {
   return data.length;
 }
 
+// Delete rows whose first_campaign EXACTLY equals the given value (used by the
+// one-off msft-enrich-dupes cleanup; exact match so real msft-field rows stay).
+export async function purgeExactCampaign(campaign: string): Promise<number> {
+  const { data } = await rest<{ id: number }[]>(
+    `contacts?first_campaign=eq.${encodeURIComponent(campaign)}&select=id`,
+    { method: "DELETE", prefer: "return=representation" },
+  );
+  return data.length;
+}
+
 // Which of these emails do we already own? (pulls/agents call this before spending a credit)
 export async function knownEmails(emails: string[]): Promise<Set<string>> {
   const out = new Set<string>();
