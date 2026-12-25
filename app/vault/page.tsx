@@ -198,6 +198,7 @@ export default function VaultPage() {
   const [selRoles, setSelRoles] = useState<string[]>([]);
   const [selFroms, setSelFroms] = useState<string[]>([]);
   const [openMenu, setOpenMenu] = useState<string | null>(null);
+  const [usOpen, setUsOpen] = useState(false);
 
   // The selected countries live in filters.countries (comma-separated); both the
   // Where chips and the All-countries dropdown read and write that one list.
@@ -371,24 +372,37 @@ export default function VaultPage() {
             {menu("from", "From", summarize(selFroms.map((t) => FROM_PRESETS.find((p) => p.token === t)?.label ?? t)), (
               <>{FROM_PRESETS.map((p) => check(p.label, selFroms.includes(p.token), () => toggleFrom(p.token)))}</>
             ))}
-            {menu("where", "Where", summarize(selCountries.map((c) => (c === "United States" ? "US" : c))), (
+            {menu("where", "Where", summarize([...selCountries.map((c) => (c === "United States" ? "US" : c)), ...selStates]), (
               <>
                 {menuHead("Regions — one click selects the group", true)}
                 {WHERE_PRESETS.map((p) => check(p.label, whereActive(p), () => toggleWhere(p)))}
                 {menuHead("Countries")}
                 {(stats?.by_country ?? [])
                   .filter((c) => c.country && c.country !== "(unknown)" && c.country !== "Country")
-                  .map((c) => check(c.country, selCountries.includes(c.country), () => toggleCountry(c.country), c.n))}
-                <button onClick={() => { applyCountries([]); setOpenMenu(null); }} className="mt-1 w-full rounded px-2 py-1 text-left text-xs font-medium text-slate-400 hover:text-slate-700">
-                  Clear countries
-                </button>
-              </>
-            ))}
-            {menu("state", "US state", summarize(selStates), (
-              <>
-                {US_STATES.map((s) => check(s, selStates.includes(s), () => toggleState(s)))}
-                <button onClick={() => { apply({ ...filters, states: "", state: "" }); setOpenMenu(null); }} className="mt-1 w-full rounded px-2 py-1 text-left text-xs font-medium text-slate-400 hover:text-slate-700">
-                  Clear states
+                  .map((c) =>
+                    c.country === "United States" ? (
+                      <span key={c.country} className="block">
+                        <span className="flex items-center">
+                          <button onClick={() => setUsOpen((v) => !v)} className="w-5 shrink-0 text-center text-xs text-slate-400 hover:text-slate-700" title="Show US states">
+                            {usOpen ? "▾" : "▸"}
+                          </button>
+                          <span className="min-w-0 flex-1">{check(c.country, selCountries.includes(c.country), () => toggleCountry(c.country), c.n)}</span>
+                        </span>
+                        {usOpen && (
+                          <span className="block border-l border-slate-100 pl-5">
+                            {US_STATES.map((s) => check(s, selStates.includes(s), () => toggleState(s)))}
+                          </span>
+                        )}
+                      </span>
+                    ) : (
+                      check(c.country, selCountries.includes(c.country), () => toggleCountry(c.country), c.n)
+                    )
+                  )}
+                <button
+                  onClick={() => { apply({ ...filters, countries: "", country: "", states: "", state: "" }); setOpenMenu(null); }}
+                  className="mt-1 w-full rounded px-2 py-1 text-left text-xs font-medium text-slate-400 hover:text-slate-700"
+                >
+                  Clear
                 </button>
               </>
             ))}
