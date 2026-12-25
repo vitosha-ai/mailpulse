@@ -210,6 +210,18 @@ export async function purgeExactCampaign(campaign: string): Promise<number> {
   return data.length;
 }
 
+// Targeted delete of specific contacts by key (li:slug / email / apollo:id).
+export async function deleteByKeys(keys: string[]): Promise<number> {
+  const list = [...new Set(keys.map((k) => k.trim().toLowerCase()).filter(Boolean))];
+  if (!list.length) return 0;
+  const enc = list.map((k) => encodeURIComponent(`"${k.replace(/["()\\]/g, "")}"`)).join(",");
+  const { data } = await rest<{ id: number }[]>(
+    `contacts?key=in.(${enc})&select=id`,
+    { method: "DELETE", prefer: "return=representation" },
+  );
+  return data.length;
+}
+
 // Which of these emails do we already own? (pulls/agents call this before spending a credit)
 export async function knownEmails(emails: string[]): Promise<Set<string>> {
   const out = new Set<string>();

@@ -12,7 +12,20 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
   if (!vaultConfigured()) return NextResponse.json({ error: "Contact Vault not configured" }, { status: 503 });
-  const body = (await request.json()) as { rows?: ContactIn[]; purge_campaign?: string; key_mode?: "email-first" | "linkedin-first"; cleanup?: string };
+  const body = (await request.json()) as { rows?: ContactIn[]; purge_campaign?: string; key_mode?: "email-first" | "linkedin-first"; cleanup?: string; keys?: string[] };
+  if (body.cleanup === "delete-keys") {
+    // Targeted removal of specific contacts by key (e.g. rows whose real
+    // employer turned out not to match the campaign's company).
+    const keys = Array.isArray(body.keys) ? body.keys.slice(0, 100) : [];
+    if (!keys.length) return NextResponse.json({ deleted: 0 });
+    try {
+      const { deleteByKeys } = await import("@/lib/vault");
+      return NextResponse.json({ deleted: await deleteByKeys(keys) });
+    } catch (e) {
+      const status = e instanceof VaultError ? e.status : 500;
+      return NextResponse.json({ error: (e as Error).message }, { status });
+    }
+  }
   if (body.cleanup === "msft-enrich-dupes") {
     // One-off: while the linkedin-first deploy was pending, enrichment emails
     // landed as NEW email-keyed rows (first_campaign "msft-field-enrich").
