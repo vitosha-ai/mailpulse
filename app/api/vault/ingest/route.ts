@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { upsertContacts, vaultConfigured, VaultError, type ContactIn } from "@/lib/vault";
+import { purgeStubs, upsertContacts, vaultConfigured, VaultError, type ContactIn } from "@/lib/vault";
 
 // POST /api/vault/ingest  { rows: ContactIn[] }  (≤ 1,000 per call)
 // Machine-to-machine (bearer OUTBOUND_INGEST_TOKEN; exempt from the password
@@ -12,7 +12,17 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
   if (!vaultConfigured()) return NextResponse.json({ error: "Contact Vault not configured" }, { status: 503 });
-  const body = (await request.json()) as { rows?: ContactIn[] };
+  const body = (await request.json()) as { rows?: ContactIn[]; purge_campaign?: string };
+  if (body.purge_campaign) {
+    // Maintenance: drop identity-less stubs (no email, no LinkedIn) of a
+    // superseded pull, e.g. the redacted first pass of the MSFT field list.
+    try {
+      return NextResponse.json({ purged: await purgeStubs(body.purge_campaign) });
+    } catch (e) {
+      const status = e instanceof VaultError ? e.status : 500;
+      return NextResponse.json({ error: (e as Error).message }, { status });
+    }
+  }
   const rows = Array.isArray(body.rows) ? body.rows.slice(0, 1000) : [];
   if (!rows.length) return NextResponse.json({ contacts: 0, sources: 0, skipped: 0 });
   try {

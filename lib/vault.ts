@@ -111,10 +111,14 @@ function stripNul(v: unknown): unknown {
   return v;
 }
 
-export function keyFor(c: { email?: string | null; apollo_contact_id?: string | null }): string | null {
+export function keyFor(c: { email?: string | null; apollo_contact_id?: string | null; linkedin_url?: string | null }): string | null {
   const e = (c.email || "").trim().toLowerCase();
   if (e.includes("@")) return e;
   if (c.apollo_contact_id) return `apollo:${c.apollo_contact_id}`;
+  // LinkedIn-sourced rows (e.g. the MSFT field-team pull) have neither an email
+  // nor an Apollo id yet — key them by profile slug so re-pulls fold cleanly.
+  const m = (c.linkedin_url || "").toLowerCase().match(/linkedin\.com\/in\/([^/?#]+)/);
+  if (m) return `li:${decodeURIComponent(m[1])}`;
   return null;
 }
 
@@ -177,6 +181,17 @@ export async function upsertContacts(
     });
   }
   return { contacts: ids.size, sources: srcRows.length, skipped };
+}
+
+// Remove identity-less stub rows from an aborted/superseded pull: only rows
+// with NO email and NO linkedin_url (nothing a rep could act on) are touched.
+export async function purgeStubs(campaignLike: string): Promise<number> {
+  const like = encodeURIComponent(`*${campaignLike.replace(/[,.()"\\*]/g, " ").trim()}*`);
+  const { data } = await rest<{ id: number }[]>(
+    `contacts?first_campaign=ilike.${like}&linkedin_url=is.null&email=is.null&select=id`,
+    { method: "DELETE", prefer: "return=representation" },
+  );
+  return data.length;
 }
 
 // Which of these emails do we already own? (pulls/agents call this before spending a credit)
