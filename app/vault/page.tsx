@@ -557,6 +557,11 @@ export default function VaultPage() {
                     <td className="truncate px-2 py-0.5 text-slate-700" title={r.title ?? ""}>{r.title}</td>
                     <td className="truncate px-2 py-0.5 text-slate-700">{MSFT_SOL_LABEL[m.sol] ?? (m.sol || <span className="text-slate-300">—</span>)}</td>
                     <td className="truncate px-2 py-0.5 text-slate-600">{r.industry ?? <span className="text-slate-300">—</span>}</td>
+                    <td className="truncate px-2 py-0.5 font-mono text-[11px]">
+                      {r.email
+                        ? <span className={r.email_status === "verified" ? "text-emerald-700" : "text-slate-600"} title={`${r.email} · ${r.email_status ?? ""}`}>{r.email}</span>
+                        : <span className="text-slate-300">—</span>}
+                    </td>
                     <td className="truncate px-2 py-0.5 text-slate-600" title={[r.city, r.state, r.country].filter(Boolean).join(", ")}>{[r.city, r.state, r.country === "United States" ? "US" : r.country].filter(Boolean).join(", ")}</td>
                     <td className="truncate px-2 py-0.5 text-slate-600">{m.region}</td>
                     <td className="truncate px-2 py-0.5 text-slate-500">{day(r.first_seen)}</td>
