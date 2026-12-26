@@ -420,6 +420,22 @@ export default function Outbound() {
       .catch(() => {});
   }, [marketScope]);
 
+  // Contact Vault tile counts: overall totals + the MSFT field-team slice.
+  const [vaultStats, setVaultStats] = useState<{ total: number; verified: number; msft: number } | null>(null);
+  useEffect(() => {
+    if (marketScope) return;
+    Promise.all([
+      fetch("/api/vault?stats=1").then((r) => r.json()),
+      fetch("/api/vault?msft=1&limit=1").then((r) => r.json()),
+    ])
+      .then(([s, m]) => setVaultStats({
+        total: s?.totals?.total ?? 0,
+        verified: s?.totals?.verified ?? 0,
+        msft: m?.total ?? 0,
+      }))
+      .catch(() => {});
+  }, [marketScope]);
+
   useEffect(() => {
     fetch("/api/outbound/costs")
       .then((r) => r.json())
@@ -680,6 +696,11 @@ export default function Outbound() {
         desc: "BidPrime bids across all states · filtered to Vitosha's services · one digest each working day",
         accent: "hover:border-sky-400/60 hover:shadow-sky-500/10",
       },
+      {
+        m: "vault", flag: "🗄️", name: "Contact Vault",
+        desc: "Every person we have paid for · never pay twice · MSFT field-team list lives here",
+        accent: "hover:border-amber-400/60 hover:shadow-amber-500/10",
+      },
     ];
     return (
       <div className="min-h-screen bg-slate-50 bg-[radial-gradient(ellipse_60%_40%_at_50%_-10%,rgba(11,64,176,0.14),transparent)] text-slate-800">
@@ -716,14 +737,32 @@ export default function Outbound() {
               return (
                 <button
                   key={t.m}
-                  onClick={() => pickMarket(t.m)}
+                  onClick={() => (t.m === "vault" ? (window.location.href = "/vault") : pickMarket(t.m))}
                   className={`group rounded-2xl border border-slate-200 bg-white p-7 text-left shadow-sm transition hover:shadow-lg ${t.accent}`}
                 >
                   <div className="text-4xl">{t.flag}</div>
                   <h2 className="mt-3 text-xl font-bold text-slate-900">{t.name}</h2>
                   <p className="mt-1 text-xs text-slate-500">{t.desc}</p>
                   <div className="mt-5 flex items-center gap-2 text-sm">
-                    {t.m === "federal" || t.m === "sled" ? (
+                    {t.m === "vault" ? (
+                      vaultStats && vaultStats.total > 0 ? (
+                        <>
+                          <span className="rounded-full bg-slate-100 px-2.5 py-1 font-semibold text-slate-700">
+                            {vaultStats.total.toLocaleString("en-US")} people
+                          </span>
+                          <span className="rounded-full bg-emerald-100 px-2.5 py-1 font-medium text-emerald-700">
+                            {vaultStats.verified.toLocaleString("en-US")} verified emails
+                          </span>
+                          {vaultStats.msft > 0 && (
+                            <span className="rounded-full bg-amber-100 px-2.5 py-1 font-medium text-amber-700">
+                              Ⓜ {vaultStats.msft.toLocaleString("en-US")} MSFT
+                            </span>
+                          )}
+                        </>
+                      ) : (
+                        <span className="rounded-full bg-slate-100 px-2.5 py-1 text-slate-400">loading…</span>
+                      )
+                    ) : t.m === "federal" || t.m === "sled" ? (
                       (() => {
                         const s = t.m === "federal" ? fedStats : sledStats;
                         return s && s.open > 0 ? (
@@ -774,7 +813,7 @@ export default function Outbound() {
 
 
           <p className="mt-6 text-center text-xs text-slate-400">
-            Five independent agents publish here. Each has its own leads, filters and exports.
+            Five independent agents publish here, plus the Contact Vault. Each has its own leads, filters and exports.
           </p>
         </div>
       </div>
