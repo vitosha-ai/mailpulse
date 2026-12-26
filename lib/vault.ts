@@ -336,7 +336,9 @@ export async function searchContacts(p: SearchParams) {
     `limit=${limit}`,
     `offset=${offset}`,
   ].join("&");
-  const { data, count } = await rest<Record<string, unknown>[]>(`contacts?${qs}`, { prefer: "count=estimated" });
+  // count=exact: estimated counts go badly stale after bulk loads (reported
+  // 473 where the true count was 4,776), and recruiters size sends off this.
+  const { data, count } = await rest<Record<string, unknown>[]>(`contacts?${qs}`, { prefer: "count=exact" });
   return { rows: data, total: count, limit, offset };
 }
 
