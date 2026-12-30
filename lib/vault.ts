@@ -165,13 +165,47 @@ export async function upsertContacts(
     });
   }
   const ids = new Map<string, number>();
-  for (const recs of groups.values()) {
+  const insert = async (recs: Rec[]) => {
     const { data } = await rest<{ id: number; key: string }[]>("contacts?on_conflict=key&select=id,key", {
       method: "POST",
       body: recs,
       prefer: "resolution=merge-duplicates,return=representation",
     });
     for (const d of data) ids.set(d.key, d.id);
+  };
+  for (const recs of groups.values()) {
+    try {
+      await insert(recs);
+      continue;
+    } catch (e) {
+      if (!(e instanceof VaultError) || e.status !== 409 || !e.message.includes("apollo_contact_id")) throw e;
+    }
+    // 409 on contacts_apollo_contact_id_key: some rows' apollo_contact_id already
+    // lives on a vault row with a DIFFERENT key (a li:* or apollo:* row from an
+    // earlier pull whose contact has since gained an email). PATCH those rows in
+    // place — keeping their key and first_* origin columns — and insert the rest.
+    const existing = new Map<string, number>(); // apollo_contact_id -> contact id
+    const apIds = recs.map((r) => r.apollo_contact_id).filter((x): x is string => typeof x === "string" && x.length > 0);
+    for (let i = 0; i < apIds.length; i += 100) {
+      const { data } = await rest<{ id: number; apollo_contact_id: string }[]>(
+        `contacts?apollo_contact_id=in.(${apIds.slice(i, i + 100).join(",")})&select=id,apollo_contact_id`,
+      );
+      for (const d of data) existing.set(d.apollo_contact_id, d.id);
+    }
+    const clashes = recs.filter((r) => typeof r.apollo_contact_id === "string" && existing.has(r.apollo_contact_id));
+    for (const r of clashes) {
+      const { key, first_source: _s, first_campaign: _c, first_seen: _f, apollo_contact_id: apId, ...patch } = r;
+      if (Object.keys(patch).length) {
+        await rest(`contacts?apollo_contact_id=eq.${encodeURIComponent(String(apId))}`, {
+          method: "PATCH",
+          body: patch,
+          prefer: "return=minimal",
+        });
+      }
+      ids.set(String(key), existing.get(String(apId))!);
+    }
+    const rest_ = recs.filter((r) => !(typeof r.apollo_contact_id === "string" && existing.has(r.apollo_contact_id)));
+    if (rest_.length) await insert(rest_);
   }
   const srcRows = prov
     .map((p) => ({
