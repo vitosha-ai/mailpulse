@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { knownEmails, knownPersonIds, vaultConfigured, VaultError } from "@/lib/vault";
+import { knownEmails, knownPersonIds, stats, vaultConfigured, VaultError } from "@/lib/vault";
 
 // POST /api/vault/check  { emails?: [...], person_ids?: [...] }  → { known: [...], known_ids: [...] }
 // Machine-to-machine (bearer OUTBOUND_INGEST_TOKEN; exempt from the password
@@ -12,7 +12,17 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
   if (!vaultConfigured()) return NextResponse.json({ error: "Contact Vault not configured" }, { status: 503 });
-  const body = (await request.json()) as { emails?: string[]; person_ids?: string[] };
+  const body = (await request.json()) as { emails?: string[]; person_ids?: string[]; stats?: boolean };
+  if (body.stats) {
+    // Machine-readable vault totals (same shape as GET /api/vault?stats=1),
+    // so loader scripts can reconcile counts without the password gate.
+    try {
+      return NextResponse.json(await stats());
+    } catch (e) {
+      const status = e instanceof VaultError ? e.status : 500;
+      return NextResponse.json({ error: (e as Error).message }, { status });
+    }
+  }
   const emails = Array.isArray(body.emails) ? body.emails.filter((e) => typeof e === "string").slice(0, 5000) : [];
   const ids = Array.isArray(body.person_ids) ? body.person_ids.filter((e) => typeof e === "string").slice(0, 5000) : [];
   try {
