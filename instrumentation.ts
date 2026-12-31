@@ -45,6 +45,19 @@ export async function register() {
         const today = now.toISOString().slice(0, 10);
         if (now.getUTCHours() < 11 || getSetting("federal_daily_date") === today) return;
         setSetting("federal_daily_date", today); // claim the day first so a failure never loops
+        // US federal holidays (owner 2026-12-31): no pull and no email, so nothing
+        // is spent. The next run reaches back to the last successful pull, so no
+        // opportunity is lost. FEDERAL_RUN_ON_HOLIDAYS=1 turns this off.
+        if (process.env.FEDERAL_RUN_ON_HOLIDAYS !== "1") {
+          const { federalHolidays, etNow } = await import("./lib/sled");
+          const ymd = etNow(now).ymd;
+          const year = Number(ymd.slice(0, 4));
+          // Next year's list too: New Year's Day on a Saturday is observed on Dec 31.
+          if (federalHolidays(year).has(ymd) || federalHolidays(year + 1).has(ymd)) {
+            console.log(`[federal] ${ymd} is a US federal holiday; skipping today's pull and email`);
+            return;
+          }
+        }
         const report = await runFederal({ email: true });
         console.log("[federal]", JSON.stringify({ ...report, newIds: report.newIds.length }));
       } catch (e) {
