@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { knownEmails, knownPersonIds, stats, vaultConfigured, VaultError } from "@/lib/vault";
+import { knownEmails, knownPersonIds, searchContacts, stats, vaultConfigured, VaultError, type SearchParams } from "@/lib/vault";
 
 // POST /api/vault/check  { emails?: [...], person_ids?: [...] }  → { known: [...], known_ids: [...] }
 // Machine-to-machine (bearer OUTBOUND_INGEST_TOKEN; exempt from the password
@@ -12,7 +12,18 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
   if (!vaultConfigured()) return NextResponse.json({ error: "Contact Vault not configured" }, { status: 503 });
-  const body = (await request.json()) as { emails?: string[]; person_ids?: string[]; stats?: boolean };
+  const body = (await request.json()) as { emails?: string[]; person_ids?: string[]; stats?: boolean; search?: SearchParams };
+  if (body.search) {
+    // Machine-readable vault search (same filters as GET /api/vault), so the
+    // campaign engine can size and pull vault-only audiences without the
+    // password gate. Read-only; limit caps at searchContacts' 1,000.
+    try {
+      return NextResponse.json(await searchContacts(body.search));
+    } catch (e) {
+      const status = e instanceof VaultError ? e.status : 500;
+      return NextResponse.json({ error: (e as Error).message }, { status });
+    }
+  }
   if (body.stats) {
     // Machine-readable vault totals (same shape as GET /api/vault?stats=1),
     // so loader scripts can reconcile counts without the password gate.
