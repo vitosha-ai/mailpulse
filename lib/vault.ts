@@ -377,10 +377,16 @@ export async function searchContacts(p: SearchParams) {
 }
 
 export async function stats() {
-  const [s, bySource, byCountry] = await Promise.all([
-    rest<Record<string, number>[]>("vault_stats?select=*"),
+  // vault_stats is queried in two slices so Postgres can prune the aggregates
+  // each request doesn't ask for: count(distinct domain) is the slow one and
+  // gets its own statement-timeout budget (and may be skipped rather than
+  // failing the whole stats call — at 500K+ rows it can exceed the timeout).
+  const [s, companies, bySource, byCountry] = await Promise.all([
+    rest<Record<string, number>[]>("vault_stats?select=total,with_email,verified,with_phone,unsubscribed"),
+    rest<{ companies: number }[]>("vault_stats?select=companies").catch(() => null),
     rest<Record<string, unknown>[]>("vault_by_source?select=*"),
     rest<{ country: string; n: number }[]>("vault_by_country?select=*&limit=100"),
   ]);
-  return { totals: s.data[0] ?? null, by_source: bySource.data, by_country: byCountry.data };
+  const totals = s.data[0] ? { ...s.data[0], companies: companies?.data[0]?.companies ?? null } : null;
+  return { totals, by_source: bySource.data, by_country: byCountry.data };
 }
