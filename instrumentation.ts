@@ -103,6 +103,27 @@ export async function register() {
     setInterval(sledTick, 3_600_000);
   }
 
+  // Weekly Apollo -> Contact Vault catch-up (Sundays): contacts the nightly
+  // agents add in Apollo land in the vault within a week. Free reads, no
+  // credits. VAULT_CATCHUP=0 disables; no-op until APOLLO_API_KEY is set.
+  if (process.env.VAULT_CATCHUP !== "0") {
+    const vcRun = async () => {
+      try {
+        const { getSetting, setSetting } = await import("./lib/db");
+        const now = new Date();
+        const today = now.toISOString().slice(0, 10);
+        if (now.getUTCDay() !== 0 || getSetting("vault_catchup_date") === today) return;
+        setSetting("vault_catchup_date", today); // claim the day first so a failure never loops
+        const { runVaultCatchup } = await import("./lib/vault_catchup");
+        console.log("[vault-catchup]", JSON.stringify(await runVaultCatchup()));
+      } catch (e) {
+        console.error("[vault-catchup] failed:", e instanceof Error ? e.message : e);
+      }
+    };
+    setTimeout(vcRun, 12 * 60_000);
+    setInterval(vcRun, 3_600_000);
+  }
+
   setTimeout(run, 2 * 60_000); // first sync 2 minutes after boot
   setInterval(run, hours * 3_600_000);
   console.log(`[auto-sync] scheduled every ${hours}h`);
